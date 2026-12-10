@@ -1,0 +1,89 @@
+import "reflect-metadata";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type INestApplication, Logger } from "@nestjs/common";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "./app.module";
+
+const config = { port: 0, gmPassword: "secret", dataDir: "unused" };
+
+async function listen(app: INestApplication) {
+  await app.listen(0);
+  return app.getUrl();
+}
+
+describe("service des fronts", () => {
+  const root = mkdtempSync(join(tmpdir(), "rpg-fronts-"));
+  const fronts = { player: join(root, "player"), gm: join(root, "gm") };
+  let app: INestApplication;
+  let url: string;
+
+  beforeAll(async () => {
+    Logger.overrideLogger(false);
+    for (const [name, dir] of Object.entries(fronts)) {
+      mkdirSync(join(dir, "assets"), { recursive: true });
+      writeFileSync(join(dir, "index.html"), `<title>${name}</title>`);
+      writeFileSync(join(dir, "assets", `${name}.js`), `// ${name}`);
+    }
+    app = await createApp(config, fronts);
+    url = await listen(app);
+  });
+
+  afterAll(async () => {
+    await app.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const get = (path: string) => fetch(url + path);
+
+  it.each([
+    ["/", "player"],
+    ["/une/route", "player"],
+    ["/gm", "gm"],
+    ["/gm/", "gm"],
+    ["/gm/une/route", "gm"],
+  ])("%s sert l'index de %s", async (path, name) => {
+    const response = await get(path);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toMatch(/text\/html/);
+    expect(await response.text()).toBe(`<title>${name}</title>`);
+  });
+
+  it.each([
+    ["/assets/player.js", "// player"],
+    ["/gm/assets/gm.js", "// gm"],
+  ])("%s sert le fichier", async (path, body) => {
+    const response = await get(path);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toMatch(/javascript/);
+    expect(await response.text()).toBe(body);
+  });
+
+  it("laisse /api à l'API", async () => {
+    expect(await (await get("/api/health")).json()).toEqual({ status: "ok" });
+    const missing = await get("/api/inconnu");
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ statusCode: 404 });
+  });
+
+  it("ne sert pas l'index sur /socket.io", async () => {
+    expect((await get("/socket.io/")).status).toBe(404);
+  });
+});
+
+describe("sans build des fronts", () => {
+  it("démarre et répond 404 sur /", async () => {
+    const root = mkdtempSync(join(tmpdir(), "rpg-fronts-"));
+    const app = await createApp(config, { player: join(root, "player"), gm: join(root, "gm") });
+    const url = await listen(app);
+    try {
+      expect((await fetch(`${url}/`)).status).toBe(404);
+      expect((await fetch(`${url}/gm/`)).status).toBe(404);
+      expect((await fetch(`${url}/api/health`)).status).toBe(200);
+    } finally {
+      await app.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

@@ -6,6 +6,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, resolve(import.meta.dirname, "../.."), "");
   const api = `http://localhost:${env.PORT ?? "3000"}`;
   return {
+    base: "/gm/",
     plugins: [react()],
     server: {
       port: 5174,
