@@ -41,18 +41,18 @@ L'app **n'est pas déployée** : elle tourne sur **mon PC** (celui qui a le repo
 
 ## Stack
 
-| Partie         | Techno                                                                     |
-| -------------- | -------------------------------------------------------------------------- |
-| Monorepo       | pnpm workspaces, TypeScript strict partout                                 |
-| App joueurs    | Vite + React + `vite-plugin-pwa`                                           |
-| Console MJ     | Vite + React                                                               |
-| Backend        | NestJS + `@nestjs/websockets` (Socket.IO)                                  |
-| Types partagés | package `shared` (événements, DTOs)                                        |
-| Notes          | Dexie (IndexedDB)                                                          |
-| Push           | `web-push`                                                                 |
-| Style          | CSS (variables, keyframes) — pas de framework UI lourd                     |
-| Hébergement    | Local, sur le PC de la MJ — HTTPS via Tailscale Funnel (gratuit)           |
-| Persistance    | Fichiers locaux (JSON ou SQLite) dans un dossier `data/` ignoré par git    |
+| Partie         | Techno                                                                  |
+| -------------- | ----------------------------------------------------------------------- |
+| Monorepo       | pnpm workspaces, TypeScript strict partout                              |
+| App joueurs    | Vite + React + `vite-plugin-pwa`                                        |
+| Console MJ     | Vite + React                                                            |
+| Backend        | NestJS + `@nestjs/websockets` (Socket.IO)                               |
+| Types partagés | package `shared` (événements, DTOs)                                     |
+| Notes          | Dexie (IndexedDB)                                                       |
+| Push           | `web-push`                                                              |
+| Style          | CSS (variables, keyframes) — pas de framework UI lourd                  |
+| Hébergement    | Local, sur le PC de la MJ — HTTPS via Tailscale Funnel (gratuit)        |
+| Persistance    | Fichiers locaux (JSON ou SQLite) dans un dossier `data/` ignoré par git |
 
 Je préfère garder le front et l'API bien séparés (pas de Next.js).
 
@@ -91,21 +91,21 @@ HTTPS reste obligatoire (service worker, installation PWA, Web Push). Un télép
 
 **Alternatives écartées :**
 
-- *Certificat local (mkcert) + IP du réseau local* : fonctionne hors ligne, mais il faut installer et approuver une autorité de certification sur **chaque téléphone** (fastidieux sur iOS), l'IP doit être fixe (bail DHCP réservé), et le push iOS dans ce cas n'est pas garanti.
-- *Cloudflare Quick Tunnel* (`trycloudflare.com`) : gratuit, mais l'URL change à chaque lancement → perte des installations et des notes.
-- *Nom de domaine perso + Let's Encrypt (DNS-01) pointant sur l'IP locale* : trafic 100 % local avec un vrai certificat, mais le domaine coûte environ 10 €/an. À garder en réserve si Funnel pose problème.
+- _Certificat local (mkcert) + IP du réseau local_ : fonctionne hors ligne, mais il faut installer et approuver une autorité de certification sur **chaque téléphone** (fastidieux sur iOS), l'IP doit être fixe (bail DHCP réservé), et le push iOS dans ce cas n'est pas garanti.
+- _Cloudflare Quick Tunnel_ (`trycloudflare.com`) : gratuit, mais l'URL change à chaque lancement → perte des installations et des notes.
+- _Nom de domaine perso + Let's Encrypt (DNS-01) pointant sur l'IP locale_ : trafic 100 % local avec un vrai certificat, mais le domaine coûte environ 10 €/an. À garder en réserve si Funnel pose problème.
 
 ### Données persistées entre deux sessions
 
 Le serveur s'arrête entre deux parties : tout ce qui doit survivre est écrit sur disque (dossier `data/`, hors git) ou versionné dans le repo.
 
-| Donnée                                  | Où                                                   |
-| --------------------------------------- | ---------------------------------------------------- |
-| Bibliothèque de répliques, mini-jeux    | Fichiers dans le repo (JSON/Markdown), versionnés    |
-| Clés VAPID                              | `.env` (générées une fois et **jamais régénérées**, sinon tous les abonnements push sont invalidés) |
-| Abonnements push des joueurs            | `data/` (sinon il faut se réabonner à chaque partie) |
-| État de session (joueurs, mini-jeux débloqués, journal) | `data/`, pour reprendre après un redémarrage |
-| Notes des joueurs                       | Sur leur téléphone (IndexedDB), inchangé             |
+| Donnée                                                  | Où                                                                                                  |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Bibliothèque de répliques, mini-jeux                    | Fichiers dans le repo (JSON/Markdown), versionnés                                                   |
+| Clés VAPID                                              | `.env` (générées une fois et **jamais régénérées**, sinon tous les abonnements push sont invalidés) |
+| Abonnements push des joueurs                            | `data/` (sinon il faut se réabonner à chaque partie)                                                |
+| État de session (joueurs, mini-jeux débloqués, journal) | `data/`, pour reprendre après un redémarrage                                                        |
+| Notes des joueurs                                       | Sur leur téléphone (IndexedDB), inchangé                                                            |
 
 ### Points d'attention
 
