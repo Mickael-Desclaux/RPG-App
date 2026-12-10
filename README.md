@@ -7,10 +7,11 @@ App compagnon pour un jeu de rôle de science-fiction. La MJ pilote l'app depuis
 
 ## Démarrage
 
-Prérequis : Node 22+ et pnpm via corepack (`corepack enable`).
+Prérequis : Node 22.18+ et pnpm via corepack (`corepack enable`).
 
 ```sh
 pnpm install
 pnpm typecheck
 pnpm lint
+pnpm test
 ```
