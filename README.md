@@ -16,6 +16,16 @@ pnpm lint
 pnpm test
 ```
 
+## Lancer une partie
+
+```sh
+pnpm session
+```
+
+La commande rebuild si les sources ont changé, démarre le serveur et affiche l'URL joueurs avec un QR code, puis l'URL de la console MJ. Ctrl-C arrête la partie. L'URL vient de `PUBLIC_URL` dans le `.env` (l'URL Tailscale Funnel) ; voir `.env.example`.
+
+## Développement
+
 En développement, `pnpm dev` lance l'API et les deux fronts avec rechargement à chaud :
 
 - joueurs : http://localhost:5173

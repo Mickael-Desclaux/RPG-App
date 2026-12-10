@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
+    "session": "node scripts/session.mjs",
     "typecheck": "pnpm -r typecheck",
     "lint": "biome check .",
     "test": "pnpm -r test",
@@ -16,6 +17,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "qrcode": "1.5.4",
     "typescript": "7.0.2"
   }
 }
