@@ -32,7 +32,9 @@ function sourceHash() {
     ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "apps", "packages"],
     { cwd: root, encoding: "utf8" },
   );
-  const files = [...new Set([...listed.split("\0").filter(Boolean), ...rootInputs])].sort(byCodeUnit);
+  const files = [...new Set([...listed.split("\0").filter(Boolean), ...rootInputs])].sort(
+    byCodeUnit,
+  );
   const hash = createHash("sha256");
   for (const file of files) {
     const path = join(root, file);
