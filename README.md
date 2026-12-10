@@ -15,3 +15,10 @@ pnpm typecheck
 pnpm lint
 pnpm test
 ```
+
+En développement, `pnpm dev` lance l'API et les deux fronts avec rechargement à chaud :
+
+- joueurs : http://localhost:5173
+- console MJ : http://localhost:5174
+
+Les fronts relaient `/api` et `/socket.io` vers l'API (port `PORT` du `.env`, 3000 par défaut).
