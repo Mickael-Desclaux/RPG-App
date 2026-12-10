@@ -23,13 +23,16 @@ function fail(message) {
   process.exit(1);
 }
 
+// Ordre par code UTF-16, indépendant de la locale : l'empreinte doit rester stable.
+const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 function sourceHash() {
   const listed = execFileSync(
     "git",
     ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "apps", "packages"],
     { cwd: root, encoding: "utf8" },
   );
-  const files = [...new Set([...listed.split("\0").filter(Boolean), ...rootInputs])].sort();
+  const files = [...new Set([...listed.split("\0").filter(Boolean), ...rootInputs])].sort(byCodeUnit);
   const hash = createHash("sha256");
   for (const file of files) {
     const path = join(root, file);
