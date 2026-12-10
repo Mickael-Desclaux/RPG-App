@@ -3,6 +3,16 @@ import { z } from "zod";
 
 export const repoRoot = resolve(__dirname, "../../..");
 
+export type Fronts = {
+  readonly player: string;
+  readonly gm: string;
+};
+
+export const fronts: Fronts = {
+  player: resolve(repoRoot, "apps/player/dist"),
+  gm: resolve(repoRoot, "apps/gm/dist"),
+};
+
 export type Config = {
   readonly port: number;
   readonly gmPassword: string;

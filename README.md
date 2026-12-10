@@ -19,6 +19,18 @@ pnpm test
 En développement, `pnpm dev` lance l'API et les deux fronts avec rechargement à chaud :
 
 - joueurs : http://localhost:5173
-- console MJ : http://localhost:5174
+- console MJ : http://localhost:5174/gm/
 
 Les fronts relaient `/api` et `/socket.io` vers l'API (port `PORT` du `.env`, 3000 par défaut).
+
+Pour tout servir sur le seul port de l'API, comme en session :
+
+```sh
+pnpm build
+pnpm --filter @rpg/api start
+```
+
+- joueurs : http://localhost:3000/
+- console MJ : http://localhost:3000/gm
+
+Le port est `PORT` du `.env` (3000 par défaut). L'API sert `apps/player/dist` et `apps/gm/dist` ; sans build, `/` et `/gm` répondent 404.

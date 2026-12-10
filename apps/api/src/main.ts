@@ -1,9 +1,8 @@
 import "reflect-metadata";
 import { existsSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { NestFactory } from "@nestjs/core";
-import { appModule } from "./app.module";
-import { type Config, ConfigError, loadConfig, repoRoot } from "./config";
+import { createApp } from "./app.module";
+import { type Config, ConfigError, fronts, loadConfig, repoRoot } from "./config";
 
 function readConfig(): Config {
   const envFile = resolve(repoRoot, ".env");
@@ -20,8 +19,7 @@ function readConfig(): Config {
 async function bootstrap() {
   const config = readConfig();
   mkdirSync(config.dataDir, { recursive: true });
-  const app = await NestFactory.create(appModule(config));
-  app.setGlobalPrefix("api");
+  const app = await createApp(config, fronts);
   await app.listen(config.port);
 }
 
