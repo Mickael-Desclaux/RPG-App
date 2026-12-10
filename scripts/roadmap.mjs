@@ -189,7 +189,7 @@ const tickets = [
 ];
 
 const gh = (...args) => execFileSync("gh", args, { encoding: "utf8" }).trim();
-const ghJson = (path) => JSON.parse(gh("api", "--paginate", "--slurp", path)).flat();
+const ghJson = (path) => gh("api", "--paginate", path, "--jq", ".[]").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 
 const existingMilestones = new Map(ghJson(`repos/${repo}/milestones?state=all&per_page=100`).map((m) => [m.title, m.number]));
 const milestoneNumber = milestones.map(([title, description]) => {
@@ -197,9 +197,11 @@ const milestoneNumber = milestones.map(([title, description]) => {
   return JSON.parse(gh("api", `repos/${repo}/milestones`, "-f", `title=${title}`, "-f", `description=${description}`)).number;
 });
 
-const existingIssues = new Map(
-  ghJson(`repos/${repo}/issues?state=all&per_page=100`).filter((i) => !i.pull_request).map((i) => [i.title, i.number]),
-);
+// La liste de l'API peut avoir quelques secondes de retard sur les créations : ne pas relancer juste après.
+const existingIssues = new Map();
+for (const i of ghJson(`repos/${repo}/issues?state=all&per_page=100&direction=asc`)) {
+  if (!i.pull_request && !existingIssues.has(i.title)) existingIssues.set(i.title, i.number);
+}
 
 const body = (t) => [
   `## Objectif\n\n${t.goal}`,
