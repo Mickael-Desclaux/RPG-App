@@ -4,3 +4,13 @@ App compagnon pour un jeu de rôle de science-fiction. La MJ pilote l'app depuis
 
 - [Brief](docs/brief.md) : fonctionnalités, stack, contraintes, direction artistique.
 - [Roadmap](ROADMAP.md) : les tickets dans l'ordre, un par session.
+
+## Démarrage
+
+Prérequis : Node 22+ et pnpm via corepack (`corepack enable`).
+
+```sh
+pnpm install
+pnpm typecheck
+pnpm lint
+```
