@@ -24,7 +24,7 @@ function fail(message) {
 }
 
 // Ordre par code UTF-16, indépendant de la locale : l'empreinte doit rester stable.
-const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const byCodeUnit = (a, b) => Number(a > b) - Number(a < b);
 
 function sourceHash() {
   const listed = execFileSync(
