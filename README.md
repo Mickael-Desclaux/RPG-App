@@ -1,0 +1,6 @@
+# RPG-App
+
+App compagnon pour un jeu de rôle de science-fiction. La MJ pilote l'app depuis une console web, les joueurs l'utilisent sur leur téléphone (PWA). Le serveur tourne sur le PC de la MJ et est exposé en HTTPS via Tailscale Funnel.
+
+- [Brief](docs/brief.md) : fonctionnalités, stack, contraintes, direction artistique.
+- [Roadmap](ROADMAP.md) : les tickets dans l'ordre, un par session.
