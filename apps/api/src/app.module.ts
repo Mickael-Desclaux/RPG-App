@@ -3,13 +3,14 @@ import { NestFactory } from "@nestjs/core";
 import { ServeStaticModule } from "@nestjs/serve-static";
 import { CONFIG, type Config, type Fronts } from "./config";
 import { HealthController } from "./health.controller";
+import { SessionStore } from "./session-store";
 
 const apiRoutes = ["/api/{*rest}", "/socket.io/{*rest}"];
 
 @Module({ controllers: [HealthController] })
 class AppModule {}
 
-function appModule(config: Config, fronts: Fronts): DynamicModule {
+function appModule(config: Config, fronts: Fronts, sessions: SessionStore): DynamicModule {
   return {
     module: AppModule,
     global: true,
@@ -19,13 +20,17 @@ function appModule(config: Config, fronts: Fronts): DynamicModule {
         { rootPath: fronts.player, exclude: apiRoutes },
       ),
     ],
-    providers: [{ provide: CONFIG, useValue: config }],
-    exports: [CONFIG],
+    providers: [
+      { provide: CONFIG, useValue: config },
+      { provide: SessionStore, useValue: sessions },
+    ],
+    exports: [CONFIG, SessionStore],
   };
 }
 
 export async function createApp(config: Config, fronts: Fronts) {
-  const app = await NestFactory.create(appModule(config, fronts));
+  const sessions = SessionStore.open(config.dataDir);
+  const app = await NestFactory.create(appModule(config, fronts, sessions));
   app.setGlobalPrefix("api");
   return app;
 }

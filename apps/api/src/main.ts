@@ -3,6 +3,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { createApp } from "./app.module";
 import { type Config, ConfigError, fronts, loadConfig, repoRoot } from "./config";
+import { SessionFileError } from "./session-store";
 
 function readConfig(): Config {
   const envFile = resolve(repoRoot, ".env");
@@ -19,8 +20,14 @@ function readConfig(): Config {
 async function bootstrap() {
   const config = readConfig();
   mkdirSync(config.dataDir, { recursive: true });
-  const app = await createApp(config, fronts);
-  await app.listen(config.port);
+  try {
+    const app = await createApp(config, fronts);
+    await app.listen(config.port);
+  } catch (error) {
+    if (!(error instanceof SessionFileError)) throw error;
+    console.error(error.message);
+    process.exit(1);
+  }
 }
 
 void bootstrap();
