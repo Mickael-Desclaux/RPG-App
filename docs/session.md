@@ -121,7 +121,7 @@ L'app se lance ensuite depuis son icône, en plein écran, sans barre d'adresse.
 
 ## Dépannage
 
-- **Le QR code pointe vers `http://localhost`** : `PUBLIC_URL` est vide dans `.env`.
-- **L'URL ne répond pas** : vérifie que `tailscale funnel 3000` tourne et que le port est celui de `PORT`. `tailscale funnel status` montre ce qui est exposé.
+- **Le QR code pointe vers `localhost`** : `PUBLIC_URL` est vide ou contient `localhost` dans `.env`. Sur le téléphone, `localhost` désigne le téléphone lui-même. Mets l'URL affichée par `tailscale funnel`, du type `https://mon-pc.<tailnet>.ts.net`.
+- **L'URL ne répond pas** : vérifie que `tailscale funnel 3000` tourne dans le terminal 2 et que le port est celui de `PORT`. `tailscale funnel status` ne montre que le mode `--bg` : il affiche « No serve config » même quand Funnel tourne au premier plan.
 - **L'URL ne se résout pas juste après l'activation** : attends 10 minutes, le temps que le nom apparaisse sur internet.
 - **`Access denied` en lançant `tailscale`** : relance `sudo tailscale set --operator=$USER`.
