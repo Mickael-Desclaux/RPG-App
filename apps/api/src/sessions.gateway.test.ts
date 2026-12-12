@@ -1,0 +1,171 @@
+import "reflect-metadata";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type INestApplication, Logger } from "@nestjs/common";
+import {
+  GM_NAMESPACE,
+  type GmToServerEvents,
+  type PlayerToServerEvents,
+  type ServerToClientEvents,
+  type ServerToGmEvents,
+  type SessionSnapshot,
+} from "@rpg/shared";
+import { io, type Socket } from "socket.io-client";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "./app.module";
+
+type GmClient = Socket<ServerToGmEvents, GmToServerEvents>;
+type PlayerClient = Socket<ServerToClientEvents, PlayerToServerEvents>;
+
+const password = "mot-de-passe-mj";
+const ripley = "3f2b8c1e-4a5d-4e6f-8a7b-9c0d1e2f3a4b";
+const hicks = "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+
+const sockets: Socket[] = [];
+const apps: INestApplication[] = [];
+const dirs: string[] = [];
+
+beforeAll(() => Logger.overrideLogger(false));
+
+afterEach(async () => {
+  for (const socket of sockets.splice(0)) socket.disconnect();
+  for (const app of apps.splice(0)) await app.close();
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+async function start(dataDir = mkdtempSync(join(tmpdir(), "rpg-sessions-"))) {
+  if (!dirs.includes(dataDir)) dirs.push(dataDir);
+  const fronts = { player: join(dataDir, "player"), gm: join(dataDir, "gm") };
+  const app = await createApp({ port: 0, gmPassword: password, dataDir }, fronts);
+  apps.push(app);
+  await app.listen(0);
+  const url = (await app.getUrl()).replace("[::1]", "localhost");
+  return { app, url, dataDir };
+}
+
+function connect<S extends Socket>(url: string, auth?: object): Promise<S> {
+  const socket = io(url, { ...(auth && { auth }), transports: ["websocket"], reconnection: false });
+  sockets.push(socket);
+  return new Promise((done, fail) => {
+    socket.once("connect", () => done(socket as S));
+    socket.once("connect_error", fail);
+  });
+}
+
+const gm = (url: string) => connect<GmClient>(url + GM_NAMESPACE, { password });
+const player = (url: string) => connect<PlayerClient>(url);
+
+function nextSnapshot(client: GmClient, accept: (snapshot: SessionSnapshot) => boolean) {
+  return new Promise<SessionSnapshot>((done) => {
+    const listener = (snapshot: SessionSnapshot) => {
+      if (!accept(snapshot)) return;
+      client.off("session:snapshot", listener);
+      done(snapshot);
+    };
+    client.on("session:snapshot", listener);
+  });
+}
+
+async function createSession(mj: GmClient) {
+  const created = nextSnapshot(mj, () => true);
+  mj.emit("gm:session:create", {});
+  return (await created).code;
+}
+
+const presence = (snapshot: SessionSnapshot) =>
+  snapshot.players.map(({ name, connected }) => [name, connected]);
+
+describe("sessions et présence", () => {
+  it("crée une session avec un code et l'ajoute à la liste", async () => {
+    const { url } = await start();
+    const mj = await gm(url);
+    const listed = new Promise<string[]>((done) =>
+      mj.on("session:list", ({ sessions }) => {
+        if (sessions.length > 0) done(sessions.map((session) => session.code));
+      }),
+    );
+    const code = await createSession(mj);
+    expect(code).toMatch(/^[A-Z0-9]{6}$/);
+    expect(await listed).toEqual([code]);
+  });
+
+  it("affiche un joueur connecté puis déconnecté quand il ferme l'onglet", async () => {
+    const { url } = await start();
+    const mj = await gm(url);
+    const code = await createSession(mj);
+
+    const tab = await player(url);
+    const joined = nextSnapshot(mj, (s) => s.players.length === 1);
+    tab.emit("player:join", { sessionCode: code, playerId: ripley, name: "Ripley" });
+    expect(presence(await joined)).toEqual([["Ripley", true]]);
+
+    const left = nextSnapshot(mj, (s) => s.players[0]?.connected === false);
+    tab.disconnect();
+    expect(presence(await left)).toEqual([["Ripley", false]]);
+  });
+
+  it("garde le joueur connecté tant qu'un de ses onglets reste ouvert", async () => {
+    const { url } = await start();
+    const mj = await gm(url);
+    const code = await createSession(mj);
+    const join = { sessionCode: code, playerId: ripley, name: "Ripley" };
+
+    const [first, second] = [await player(url), await player(url)];
+    const both = nextSnapshot(mj, (s) => s.players[0]?.connected === true);
+    first.emit("player:join", join);
+    await both;
+    const secondJoined = nextSnapshot(mj, () => true);
+    second.emit("player:join", join);
+    await secondJoined;
+
+    const afterFirst = nextSnapshot(mj, () => true);
+    first.disconnect();
+    expect(presence(await afterFirst)).toEqual([["Ripley", true]]);
+
+    const afterSecond = nextSnapshot(mj, () => true);
+    second.disconnect();
+    expect(presence(await afterSecond)).toEqual([["Ripley", false]]);
+  });
+
+  it("refuse un code de session inconnu ou un payload invalide", async () => {
+    const { url } = await start();
+    const tab = await player(url);
+    const rejection = () =>
+      new Promise((done) => tab.once("join:rejected", ({ reason }) => done(reason)));
+
+    const unknown = rejection();
+    tab.emit("player:join", { sessionCode: "ZZZZZZ", playerId: ripley, name: "Ripley" });
+    expect(await unknown).toBe("unknown-session");
+
+    const invalid = rejection();
+    tab.emit("player:join", { sessionCode: "ZZZZZZ", playerId: "42", name: "Ripley" });
+    expect(await invalid).toBe("invalid");
+  });
+
+  it("garde les joueurs d'une session rouverte après redémarrage", async () => {
+    const first = await start();
+    const mj = await gm(first.url);
+    const code = await createSession(mj);
+    for (const [playerId, name] of [
+      [ripley, "Ripley"],
+      [hicks, "Hicks"],
+    ] as const) {
+      const tab = await player(first.url);
+      const joined = nextSnapshot(mj, (s) => s.players.some((p) => p.id === playerId));
+      tab.emit("player:join", { sessionCode: code, playerId, name });
+      await joined;
+    }
+    for (const socket of sockets.splice(0)) socket.disconnect();
+    await apps.splice(0)[0]?.close();
+
+    const second = await start(first.dataDir);
+    const reopened = await gm(second.url);
+    const snapshot = nextSnapshot(reopened, () => true);
+    reopened.emit("gm:session:open", { sessionCode: code });
+    expect(presence(await snapshot)).toEqual([
+      ["Ripley", false],
+      ["Hicks", false],
+    ]);
+  });
+});

@@ -1,6 +1,13 @@
 import { PlayerId } from "@rpg/shared";
 import { describe, expect, it } from "vitest";
-import { type JournalEntry, recentLines, SessionState, unlockedMinigames } from "./session";
+import {
+  type JournalEntry,
+  joinPlayer,
+  newSessionCode,
+  recentLines,
+  SessionState,
+  unlockedMinigames,
+} from "./session";
 
 const ripley = "3f2b8c1e-4a5d-4e6f-8a7b-9c0d1e2f3a4b";
 const hicks = "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
@@ -69,5 +76,43 @@ describe("recentLines", () => {
 
   it("rend une liste vide pour une limite nulle", () => {
     expect(recentLines(state, player(ripley), 0)).toEqual([]);
+  });
+});
+
+describe("joinPlayer", () => {
+  const now = new Date("2026-12-12T21:00:00.000Z");
+
+  it("ajoute un nouveau joueur à la fin", () => {
+    const state = joinPlayer(session([]), { id: player(ripley), name: "Ripley" }, now);
+    const next = joinPlayer(state, { id: player(hicks), name: "Hicks" }, now);
+    expect(next.players.map((p) => p.name)).toEqual(["Ripley", "Hicks"]);
+    expect(next.players[1]?.joinedAt).toBe(now.toISOString());
+  });
+
+  it("renomme un joueur connu sans changer sa place ni sa date d'arrivée", () => {
+    const state = joinPlayer(session([]), { id: player(ripley), name: "Ripley" }, now);
+    const later = new Date("2026-12-12T22:00:00.000Z");
+    const renamed = joinPlayer(state, { id: player(ripley), name: "Ellen" }, later);
+    expect(renamed.players).toEqual([{ id: ripley, name: "Ellen", joinedAt: now.toISOString() }]);
+  });
+
+  it("rend le même état si rien ne change", () => {
+    const state = joinPlayer(session([]), { id: player(ripley), name: "Ripley" }, now);
+    expect(joinPlayer(state, { id: player(ripley), name: "Ripley" }, now)).toBe(state);
+  });
+});
+
+describe("newSessionCode", () => {
+  it("produit un code valide sans caractères ambigus", () => {
+    for (let i = 0; i < 200; i++)
+      expect(newSessionCode(() => false)).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+  });
+
+  it("évite les codes déjà pris", () => {
+    const taken = new Set([newSessionCode(() => false)]);
+    let calls = 0;
+    const code = newSessionCode((candidate) => calls++ === 0 || taken.has(candidate));
+    expect(taken.has(code)).toBe(false);
+    expect(calls).toBeGreaterThan(1);
   });
 });

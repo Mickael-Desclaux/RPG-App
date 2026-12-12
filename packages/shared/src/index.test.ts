@@ -15,6 +15,8 @@ const valid: Record<ClientEvent, unknown[]> = {
   ],
   "gm:notify": [{ target: "all", title: "Oxygène", body: "Niveau critique.", level: "alert" }],
   "gm:minigame": [{ target: { playerIds: [playerId] }, minigameId: "quiz", action: "unlock" }],
+  "gm:session:create": [{}],
+  "gm:session:open": [{ sessionCode: "AB12CD" }],
 };
 
 const invalid: Record<ClientEvent, [string, unknown][]> = {
@@ -42,6 +44,11 @@ const invalid: Record<ClientEvent, [string, unknown][]> = {
     ["titre trop long", { target: "all", title: "x".repeat(81), body: "B", level: "info" }],
   ],
   "gm:minigame": [["action inconnue", { target: "all", minigameId: "quiz", action: "reset" }]],
+  "gm:session:create": [["champ inconnu", { code: "AB12CD" }]],
+  "gm:session:open": [
+    ["sans code", {}],
+    ["code invalide", { sessionCode: "AB-12" }],
+  ],
 };
 
 describe("parseClientPayload", () => {

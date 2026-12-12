@@ -67,6 +67,10 @@ export class SessionStore {
     return new SessionStore(dir, sessions);
   }
 
+  list(): SessionState[] {
+    return [...this.sessions.values()];
+  }
+
   get(code: SessionCode): SessionState | undefined {
     return this.sessions.get(code);
   }

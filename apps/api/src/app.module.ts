@@ -4,6 +4,8 @@ import { ServeStaticModule } from "@nestjs/serve-static";
 import { CONFIG, type Config, type Fronts } from "./config";
 import { GmGateway } from "./gm.gateway";
 import { HealthController } from "./health.controller";
+import { PlayerGateway } from "./player.gateway";
+import { Presence } from "./presence";
 import { SessionStore } from "./session-store";
 
 const apiRoutes = ["/api/{*rest}", "/socket.io/{*rest}"];
@@ -24,7 +26,9 @@ function appModule(config: Config, fronts: Fronts, sessions: SessionStore): Dyna
     providers: [
       { provide: CONFIG, useValue: config },
       { provide: SessionStore, useValue: sessions },
+      Presence,
       GmGateway,
+      PlayerGateway,
     ],
     exports: [CONFIG, SessionStore],
   };
