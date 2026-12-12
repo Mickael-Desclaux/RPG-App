@@ -1,11 +1,12 @@
 import "reflect-metadata";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type INestApplication, Logger } from "@nestjs/common";
 import {
   GM_NAMESPACE,
   type GmToServerEvents,
+  type PlayerSessionState,
   type PlayerToServerEvents,
   type ServerToClientEvents,
   type ServerToGmEvents,
@@ -167,5 +168,71 @@ describe("sessions et présence", () => {
       ["Ripley", false],
       ["Hicks", false],
     ]);
+  });
+
+  it("envoie au joueur son état courant quand il rejoint", async () => {
+    const { url } = await start();
+    const code = await createSession(await gm(url));
+    const tab = await player(url);
+    const state = new Promise<PlayerSessionState>((done) => tab.once("session:state", done));
+    tab.emit("player:join", {
+      sessionCode: code.toLowerCase(),
+      playerId: ripley,
+      name: " Ripley ",
+    });
+    expect(await state).toEqual({
+      sessionCode: code,
+      player: { id: ripley, name: "Ripley" },
+      unlockedMinigames: [],
+      recentLines: [],
+    });
+  });
+
+  it("rend à chaque joueur les mini-jeux et répliques qui le visent", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "rpg-sessions-"));
+    const at = "2026-12-12T20:10:00.000Z";
+    const toHicks = { playerIds: [hicks] };
+    mkdirSync(join(dataDir, "sessions"));
+    writeFileSync(
+      join(dataDir, "sessions", "AB12CD.json"),
+      JSON.stringify({
+        code: "AB12CD",
+        createdAt: at,
+        players: [{ id: ripley, name: "Ripley", joinedAt: at }],
+        journal: [
+          { kind: "minigame", at, target: "all", minigameId: "porte-soute", action: "unlock" },
+          { kind: "minigame", at, target: toHicks, minigameId: "quiz", action: "unlock" },
+          {
+            kind: "speak",
+            id: "m1",
+            at,
+            target: "all",
+            text: "Bienvenue à bord.",
+            lineId: "intro",
+          },
+          { kind: "speak", id: "m2", at, target: toHicks, text: "Hicks, au rapport." },
+          { kind: "notify", id: "n1", at, target: "all", title: "T", body: "B", level: "info" },
+        ],
+      }),
+    );
+    const { url } = await start(dataDir);
+    const stateOf = async (playerId: string, name: string) => {
+      const tab = await player(url);
+      const state = new Promise<PlayerSessionState>((done) => tab.once("session:state", done));
+      tab.emit("player:join", { sessionCode: "AB12CD", playerId, name });
+      const { unlockedMinigames, recentLines } = await state;
+      return { unlockedMinigames, recentLines };
+    };
+    expect(await stateOf(ripley, "Ripley")).toEqual({
+      unlockedMinigames: ["porte-soute"],
+      recentLines: [{ id: "m1", text: "Bienvenue à bord." }],
+    });
+    expect(await stateOf(hicks, "Hicks")).toEqual({
+      unlockedMinigames: ["porte-soute", "quiz"],
+      recentLines: [
+        { id: "m1", text: "Bienvenue à bord." },
+        { id: "m2", text: "Hicks, au rapport." },
+      ],
+    });
   });
 });

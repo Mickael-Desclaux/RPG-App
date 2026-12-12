@@ -15,7 +15,7 @@ import {
 import type { DefaultEventsMap, Socket } from "socket.io";
 import { GmGateway } from "./gm.gateway";
 import { Presence } from "./presence";
-import { joinPlayer } from "./session";
+import { joinPlayer, recentLines, type SessionState, unlockedMinigames } from "./session";
 import { SessionStore } from "./session-store";
 
 type Seat = { code: SessionCode; playerId: PlayerId };
@@ -25,6 +25,17 @@ type PlayerSocket = Socket<
   DefaultEventsMap,
   { seat?: Seat }
 >;
+
+const RECENT_LINES = 10;
+
+function playerState(state: SessionState, playerId: PlayerId, name: string) {
+  return {
+    sessionCode: state.code,
+    player: { id: playerId, name },
+    unlockedMinigames: unlockedMinigames(state, playerId),
+    recentLines: recentLines(state, playerId, RECENT_LINES).map(({ id, text }) => ({ id, text })),
+  };
+}
 
 @WebSocketGateway({ serveClient: false })
 export class PlayerGateway implements OnGatewayDisconnect<PlayerSocket> {
@@ -48,6 +59,7 @@ export class PlayerGateway implements OnGatewayDisconnect<PlayerSocket> {
     socket.data.seat = { code, playerId };
     socket.join(code);
     this.presence.connect(code, playerId, socket.id);
+    socket.emit("session:state", playerState(joined, playerId, name));
     this.gm.publish(code);
   }
 

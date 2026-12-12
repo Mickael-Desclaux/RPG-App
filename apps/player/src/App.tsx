@@ -1,26 +1,68 @@
-import { useEffect, useState } from "react";
-
-type Health = "pending" | "ok" | "down";
-
-const labels: Record<Health, string> = {
-  pending: "Connexion à l'API…",
-  ok: "API OK",
-  down: "API injoignable",
-};
+import { PlayerName, SessionCode } from "@rpg/shared";
+import { type FormEvent, useState } from "react";
+import { type Seat, usePlayerSession } from "./usePlayerSession";
 
 export function App() {
-  const [health, setHealth] = useState<Health>("pending");
-
-  useEffect(() => {
-    fetch("/api/health")
-      .then((response) => setHealth(response.ok ? "ok" : "down"))
-      .catch(() => setHealth("down"));
-  }, []);
+  const { phase, online, join, leave } = usePlayerSession();
 
   return (
     <main>
       <h1>RPG-App</h1>
-      <p>{labels[health]}</p>
+      {phase.kind === "form" && <JoinForm error={phase.error} onJoin={join} />}
+      {phase.kind === "joining" && (
+        <p role="status">{online ? "Connexion à la session…" : "Connexion au serveur…"}</p>
+      )}
+      {phase.kind === "joined" && (
+        <>
+          <p role="status">
+            {online
+              ? `Connecté à la session ${phase.state.sessionCode}`
+              : "Connexion perdue, reconnexion…"}
+          </p>
+          <p>Joueur : {phase.state.player.name}</p>
+          <button type="button" onClick={leave}>
+            Changer de session
+          </button>
+        </>
+      )}
     </main>
+  );
+}
+
+function JoinForm({ error, onJoin }: { error: string | null; onJoin: (seat: Seat) => void }) {
+  const [invalid, setInvalid] = useState<string | null>(null);
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const sessionCode = SessionCode.safeParse(form.get("sessionCode"));
+    const name = PlayerName.safeParse(form.get("name"));
+    if (!sessionCode.success) return setInvalid("Le code de session fait 6 lettres ou chiffres.");
+    if (!name.success) return setInvalid("Indique ton nom (32 caractères au plus).");
+    setInvalid(null);
+    onJoin({ sessionCode: sessionCode.data, name: name.data });
+  };
+
+  const message = invalid ?? error;
+  return (
+    <form onSubmit={submit} noValidate>
+      <label>
+        Code de session
+        <input
+          name="sessionCode"
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={6}
+          required
+        />
+      </label>
+      <label>
+        Nom
+        <input name="name" autoComplete="nickname" maxLength={32} required />
+      </label>
+      <button type="submit">Rejoindre</button>
+      {message && <p role="alert">{message}</p>}
+    </form>
   );
 }
