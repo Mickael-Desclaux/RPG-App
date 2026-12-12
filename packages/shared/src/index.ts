@@ -99,3 +99,14 @@ export function parseClientPayload<E extends ClientEvent>(
 ): z.ZodSafeParseResult<ClientPayload<E>> {
   return clientEventSchemas[event].safeParse(payload) as z.ZodSafeParseResult<ClientPayload<E>>;
 }
+
+type GmEvent = Extract<ClientEvent, `gm:${string}`>;
+
+export type GmToServerEvents = Pick<ClientToServerEvents, GmEvent>;
+export type PlayerToServerEvents = Omit<ClientToServerEvents, GmEvent>;
+export type ServerToGmEvents = Record<never, never>;
+
+export const GM_NAMESPACE = "/gm";
+export const GM_UNAUTHORIZED = "unauthorized";
+export const GmAuth = z.object({ password: z.string() });
+export type GmAuth = z.infer<typeof GmAuth>;

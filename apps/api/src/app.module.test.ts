@@ -71,8 +71,10 @@ describe("service des fronts", () => {
     expect(await missing.json()).toMatchObject({ statusCode: 404 });
   });
 
-  it("ne sert pas l'index sur /socket.io", async () => {
-    expect((await get("/socket.io/")).status).toBe(404);
+  it("laisse /socket.io à Socket.IO", async () => {
+    const response = await get("/socket.io/");
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ code: 0, message: "Transport unknown" });
   });
 });
 
