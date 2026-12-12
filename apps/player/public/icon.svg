@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="RPG-App">
+  <rect width="512" height="512" fill="#05080d"/>
+  <polygon points="256,76 412,166 412,346 256,436 100,346 100,166" fill="none" stroke="#3ef0ff" stroke-width="24" stroke-linejoin="round"/>
+  <polyline points="196,206 256,256 196,306" fill="none" stroke="#3ef0ff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="276" y1="316" x2="336" y2="316" stroke="#3ef0ff" stroke-width="28" stroke-linecap="round"/>
+</svg>
