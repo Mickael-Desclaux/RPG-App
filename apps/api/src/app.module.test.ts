@@ -3,10 +3,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type INestApplication, Logger } from "@nestjs/common";
+import { SessionCode } from "@rpg/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.module";
+import { SessionFileError, SessionStore } from "./session-store";
 
-const config = { port: 0, gmPassword: "secret", dataDir: "unused" };
+const config = { port: 0, gmPassword: "secret", dataDir: mkdtempSync(join(tmpdir(), "rpg-data-")) };
+
+afterAll(() => rmSync(config.dataDir, { recursive: true, force: true }));
 
 async function listen(app: INestApplication) {
   await app.listen(0);
@@ -84,6 +88,44 @@ describe("sans build des fronts", () => {
     } finally {
       await app.close();
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("sessions au démarrage", () => {
+  const session = {
+    code: "AB12CD",
+    createdAt: "2026-12-12T20:00:00.000Z",
+    players: [],
+    journal: [],
+  };
+
+  function dataDirWith(content: string) {
+    const dataDir = mkdtempSync(join(tmpdir(), "rpg-data-"));
+    mkdirSync(join(dataDir, "sessions"));
+    writeFileSync(join(dataDir, "sessions", "AB12CD.json"), content);
+    return dataDir;
+  }
+
+  it("recharge les sessions de data/sessions", async () => {
+    const dataDir = dataDirWith(JSON.stringify(session));
+    const fronts = { player: join(dataDir, "player"), gm: join(dataDir, "gm") };
+    const app = await createApp({ ...config, dataDir }, fronts);
+    try {
+      expect(app.get(SessionStore).get(SessionCode.parse("AB12CD"))).toEqual(session);
+    } finally {
+      await app.close();
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuse de démarrer sur un fichier de session corrompu", async () => {
+    const dataDir = dataDirWith('{"code":');
+    const fronts = { player: join(dataDir, "player"), gm: join(dataDir, "gm") };
+    try {
+      await expect(createApp({ ...config, dataDir }, fronts)).rejects.toThrow(SessionFileError);
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
     }
   });
 });
