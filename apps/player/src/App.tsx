@@ -29,7 +29,10 @@ export function App() {
   );
 }
 
-function JoinForm({ error, onJoin }: { error: string | null; onJoin: (seat: Seat) => void }) {
+function JoinForm({
+  error,
+  onJoin,
+}: Readonly<{ error: string | null; onJoin: (seat: Seat) => void }>) {
   const [invalid, setInvalid] = useState<string | null>(null);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -47,7 +50,7 @@ function JoinForm({ error, onJoin }: { error: string | null; onJoin: (seat: Seat
   return (
     <form onSubmit={submit} noValidate>
       <label>
-        Code de session
+        <span>Code de session</span>
         <input
           name="sessionCode"
           autoCapitalize="characters"
@@ -58,7 +61,7 @@ function JoinForm({ error, onJoin }: { error: string | null; onJoin: (seat: Seat
         />
       </label>
       <label>
-        Nom
+        <span>Nom</span>
         <input name="name" autoComplete="nickname" maxLength={32} required />
       </label>
       <button type="submit">Rejoindre</button>
