@@ -1,1 +1,101 @@
-export type Brand<T, B extends string> = T & { readonly __brand: B };
+import { z } from "zod";
+
+export const PlayerId = z.uuid().brand<"PlayerId">();
+export type PlayerId = z.infer<typeof PlayerId>;
+
+export const SessionCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9]{6}$/)
+  .brand<"SessionCode">();
+export type SessionCode = z.infer<typeof SessionCode>;
+
+const contentId = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+
+export const MinigameId = contentId.brand<"MinigameId">();
+export type MinigameId = z.infer<typeof MinigameId>;
+
+export const LineId = contentId.brand<"LineId">();
+export type LineId = z.infer<typeof LineId>;
+
+export type MessageId = string & z.$brand<"MessageId">;
+
+export const Target = z.union([
+  z.literal("all"),
+  z.strictObject({ playerIds: z.array(PlayerId).min(1) }),
+]);
+export type Target = z.infer<typeof Target>;
+
+export const NotifyLevel = z.enum(["info", "warning", "alert"]);
+export type NotifyLevel = z.infer<typeof NotifyLevel>;
+
+const text = z.string().trim().min(1).max(2000);
+const title = z.string().trim().min(1).max(80);
+
+export type AiSpeak = {
+  id: MessageId;
+  text: string;
+  voice?: string;
+  audioUrl?: string;
+};
+
+export type Notify = {
+  id: MessageId;
+  title: string;
+  body: string;
+  level: NotifyLevel;
+};
+
+export type MinigameToggle = { minigameId: MinigameId };
+
+export type ServerToClientEvents = {
+  "ai:speak": (payload: AiSpeak) => void;
+  notify: (payload: Notify) => void;
+  "minigame:unlock": (payload: MinigameToggle) => void;
+  "minigame:lock": (payload: MinigameToggle) => void;
+};
+
+export const clientEventSchemas = {
+  "player:join": z.strictObject({
+    sessionCode: SessionCode,
+    playerId: PlayerId,
+    name: z.string().trim().min(1).max(32),
+  }),
+  "minigame:result": z.strictObject({
+    minigameId: MinigameId,
+    success: z.boolean(),
+    attempts: z.int().min(1),
+    payload: z.unknown().optional(),
+  }),
+  "gm:speak": z.union([
+    z.strictObject({ target: Target, text }),
+    z.strictObject({ target: Target, lineId: LineId }),
+  ]),
+  "gm:notify": z.strictObject({
+    target: Target,
+    title,
+    body: text,
+    level: NotifyLevel,
+  }),
+  "gm:minigame": z.strictObject({
+    target: Target,
+    minigameId: MinigameId,
+    action: z.enum(["unlock", "lock"]),
+  }),
+};
+
+export type ClientEvent = keyof typeof clientEventSchemas;
+
+export type ClientPayload<E extends ClientEvent> = z.output<(typeof clientEventSchemas)[E]>;
+
+export type ClientToServerEvents = {
+  [E in ClientEvent]: (payload: z.input<(typeof clientEventSchemas)[E]>) => void;
+};
+
+export function parseClientPayload<E extends ClientEvent>(
+  event: E,
+  payload: unknown,
+): z.ZodSafeParseResult<ClientPayload<E>> {
+  return clientEventSchemas[event].safeParse(payload) as z.ZodSafeParseResult<ClientPayload<E>>;
+}
