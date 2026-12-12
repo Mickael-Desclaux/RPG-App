@@ -54,7 +54,10 @@ export type ServerToClientEvents = {
   notify: (payload: Notify) => void;
   "minigame:unlock": (payload: MinigameToggle) => void;
   "minigame:lock": (payload: MinigameToggle) => void;
+  "join:rejected": (payload: JoinRejected) => void;
 };
+
+export type JoinRejected = { reason: "invalid" | "unknown-session" };
 
 export const clientEventSchemas = {
   "player:join": z.strictObject({
@@ -83,6 +86,8 @@ export const clientEventSchemas = {
     minigameId: MinigameId,
     action: z.enum(["unlock", "lock"]),
   }),
+  "gm:session:create": z.strictObject({}),
+  "gm:session:open": z.strictObject({ sessionCode: SessionCode }),
 };
 
 export type ClientEvent = keyof typeof clientEventSchemas;
@@ -104,7 +109,16 @@ type GmEvent = Extract<ClientEvent, `gm:${string}`>;
 
 export type GmToServerEvents = Pick<ClientToServerEvents, GmEvent>;
 export type PlayerToServerEvents = Omit<ClientToServerEvents, GmEvent>;
-export type ServerToGmEvents = Record<never, never>;
+export type SessionSummary = { code: SessionCode; createdAt: string; players: number };
+
+export type PlayerPresence = { id: PlayerId; name: string; connected: boolean };
+
+export type SessionSnapshot = { code: SessionCode; players: PlayerPresence[] };
+
+export type ServerToGmEvents = {
+  "session:list": (payload: { sessions: SessionSummary[] }) => void;
+  "session:snapshot": (payload: SessionSnapshot) => void;
+};
 
 export const GM_NAMESPACE = "/gm";
 export const GM_UNAUTHORIZED = "unauthorized";

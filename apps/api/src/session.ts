@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import {
   LineId,
   type MessageId,
@@ -76,4 +77,33 @@ export function recentLines(state: SessionState, playerId: PlayerId, limit: numb
     .filter((entry): entry is SpeakEntry => entry.kind === "speak")
     .filter((entry) => reaches(entry.target, playerId));
   return lines.slice(Math.max(0, lines.length - limit));
+}
+
+const codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export function newSessionCode(taken: (code: SessionCode) => boolean): SessionCode {
+  for (;;) {
+    const raw = Array.from({ length: 6 }, () => codeAlphabet[randomInt(codeAlphabet.length)]);
+    const code = SessionCode.parse(raw.join(""));
+    if (!taken(code)) return code;
+  }
+}
+
+export function createSession(code: SessionCode, now: Date): SessionState {
+  return { code, createdAt: now.toISOString(), players: [], journal: [] };
+}
+
+export function joinPlayer(
+  state: SessionState,
+  player: { id: PlayerId; name: string },
+  now: Date,
+): SessionState {
+  const known = state.players.find((candidate) => candidate.id === player.id);
+  if (known?.name === player.name) return state;
+  const players = known
+    ? state.players.map((candidate) =>
+        candidate.id === player.id ? { ...candidate, name: player.name } : candidate,
+      )
+    : [...state.players, { ...player, joinedAt: now.toISOString() }];
+  return { ...state, players };
 }
