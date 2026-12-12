@@ -30,6 +30,8 @@ export type Target = z.infer<typeof Target>;
 export const NotifyLevel = z.enum(["info", "warning", "alert"]);
 export type NotifyLevel = z.infer<typeof NotifyLevel>;
 
+export const PlayerName = z.string().trim().min(1).max(32);
+
 const text = z.string().trim().min(1).max(2000);
 const title = z.string().trim().min(1).max(80);
 
@@ -55,6 +57,14 @@ export type ServerToClientEvents = {
   "minigame:unlock": (payload: MinigameToggle) => void;
   "minigame:lock": (payload: MinigameToggle) => void;
   "join:rejected": (payload: JoinRejected) => void;
+  "session:state": (payload: PlayerSessionState) => void;
+};
+
+export type PlayerSessionState = {
+  sessionCode: SessionCode;
+  player: { id: PlayerId; name: string };
+  unlockedMinigames: MinigameId[];
+  recentLines: AiSpeak[];
 };
 
 export type JoinRejected = { reason: "invalid" | "unknown-session" };
@@ -63,7 +73,7 @@ export const clientEventSchemas = {
   "player:join": z.strictObject({
     sessionCode: SessionCode,
     playerId: PlayerId,
-    name: z.string().trim().min(1).max(32),
+    name: PlayerName,
   }),
   "minigame:result": z.strictObject({
     minigameId: MinigameId,
