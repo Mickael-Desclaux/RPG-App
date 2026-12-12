@@ -17,5 +17,10 @@ export function App() {
       .catch(() => setHealth("down"));
   }, []);
 
-  return <p>{labels[health]}</p>;
+  return (
+    <main>
+      <h1>RPG-App</h1>
+      <p>{labels[health]}</p>
+    </main>
+  );
 }
