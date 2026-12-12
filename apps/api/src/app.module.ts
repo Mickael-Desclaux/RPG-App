@@ -2,6 +2,7 @@ import { type DynamicModule, Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { ServeStaticModule } from "@nestjs/serve-static";
 import { CONFIG, type Config, type Fronts } from "./config";
+import { GmGateway } from "./gm.gateway";
 import { HealthController } from "./health.controller";
 import { SessionStore } from "./session-store";
 
@@ -23,6 +24,7 @@ function appModule(config: Config, fronts: Fronts, sessions: SessionStore): Dyna
     providers: [
       { provide: CONFIG, useValue: config },
       { provide: SessionStore, useValue: sessions },
+      GmGateway,
     ],
     exports: [CONFIG, SessionStore],
   };
