@@ -6,6 +6,7 @@ import { type INestApplication, Logger } from "@nestjs/common";
 import {
   GM_NAMESPACE,
   type GmToServerEvents,
+  type Notify,
   type PlayerSessionState,
   type PlayerToServerEvents,
   type ServerToClientEvents,
@@ -234,5 +235,96 @@ describe("sessions et présence", () => {
         { id: "m2", text: "Hicks, au rapport." },
       ],
     });
+  });
+});
+
+describe("notifications MJ → joueurs", () => {
+  async function table() {
+    const started = await start();
+    const mj = await gm(started.url);
+    const code = await createSession(mj);
+    const seat = async (playerId: string, name: string) => {
+      const tab = await player(started.url);
+      const state = new Promise((done) => tab.once("session:state", done));
+      tab.emit("player:join", { sessionCode: code, playerId, name });
+      await state;
+      const received: Notify[] = [];
+      tab.on("notify", (notify) => received.push(notify));
+      return { tab, received };
+    };
+    return {
+      ...started,
+      mj,
+      code,
+      ripley: await seat(ripley, "Ripley"),
+      hicks: await seat(hicks, "Hicks"),
+    };
+  }
+
+  const journaled = (mj: GmClient, count: number) =>
+    nextSnapshot(mj, (s) => s.journal.length === count);
+
+  const message = (title: string, target: "all" | { playerIds: string[] } = "all") =>
+    ({ target, title, body: `Corps de ${title}`, level: "warning" }) as const;
+
+  it("n'envoie qu'au joueur ciblé, puis à tous", async () => {
+    const { mj, ripley: r, hicks: h } = await table();
+
+    const first = journaled(mj, 1);
+    mj.emit("gm:notify", message("Pour Hicks", { playerIds: [hicks] }));
+    await first;
+    const second = journaled(mj, 2);
+    mj.emit("gm:notify", message("Pour tous"));
+    await second;
+    await new Promise((done) => setTimeout(done, 50));
+
+    expect(h.received.map((n) => n.title)).toEqual(["Pour Hicks", "Pour tous"]);
+    expect(r.received.map((n) => n.title)).toEqual(["Pour tous"]);
+    expect(h.received[0]).toEqual({
+      id: expect.any(String),
+      title: "Pour Hicks",
+      body: "Corps de Pour Hicks",
+      level: "warning",
+    });
+  });
+
+  it("inscrit l'envoi au journal et le conserve après redémarrage", async () => {
+    const { mj, code, dataDir } = await table();
+    const logged = journaled(mj, 1);
+    mj.emit("gm:notify", message("Alerte coque", { playerIds: [ripley] }));
+    const [entry] = (await logged).journal;
+    expect(entry).toEqual({
+      kind: "notify",
+      id: expect.any(String),
+      at: expect.any(String),
+      target: { playerIds: [ripley] },
+      title: "Alerte coque",
+      body: "Corps de Alerte coque",
+      level: "warning",
+    });
+
+    for (const socket of sockets.splice(0)) socket.disconnect();
+    await apps.splice(0)[0]?.close();
+    const second = await start(dataDir);
+    const reopened = await gm(second.url);
+    const snapshot = nextSnapshot(reopened, () => true);
+    reopened.emit("gm:session:open", { sessionCode: code });
+    expect((await snapshot).journal).toEqual([entry]);
+  });
+
+  it("ignore un titre vide, une cible hors session ou l'absence de session ouverte", async () => {
+    const { url, mj, ripley: r } = await table();
+    const idle = await gm(url);
+    idle.emit("gm:notify", message("Sans session"));
+    mj.emit("gm:notify", { ...message("Titre vide"), title: " " });
+    mj.emit(
+      "gm:notify",
+      message("Fantôme", { playerIds: ["0e1d2c3b-4a59-4687-9a6b-5c4d3e2f1a0b"] }),
+    );
+    const logged = journaled(mj, 1);
+    mj.emit("gm:notify", message("Valide"));
+    expect((await logged).journal.map((e) => e.kind === "notify" && e.title)).toEqual(["Valide"]);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(r.received.map((n) => n.title)).toEqual(["Valide"]);
   });
 });

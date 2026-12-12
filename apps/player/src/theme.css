@@ -97,3 +97,80 @@ button:focus-visible {
 [role="alert"] {
   color: var(--color-alert);
 }
+
+.alerts {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  padding: 1rem;
+  overflow-y: auto;
+  background: color-mix(in srgb, var(--color-bg) 92%, transparent);
+  z-index: 10;
+}
+
+.alert {
+  padding: 1rem;
+  border: 1px solid var(--color-primary);
+  border-left-width: 0.375rem;
+  border-radius: 0.25rem;
+  background: var(--color-bg);
+  color: var(--color-text);
+  box-shadow: 0 0 1.5rem color-mix(in srgb, var(--color-primary) 35%, transparent);
+  animation: alert-in 240ms ease-out;
+}
+
+.alert h2 {
+  margin: 0 0 0.25rem;
+  color: var(--color-primary);
+  text-transform: uppercase;
+}
+
+.alert p {
+  margin: 0 0 0.75rem;
+  white-space: pre-wrap;
+}
+
+.alert--warning,
+.alert--alert {
+  border-color: var(--color-alert);
+  box-shadow: 0 0 1.5rem color-mix(in srgb, var(--color-alert) 35%, transparent);
+}
+
+.alert--warning h2,
+.alert--alert h2 {
+  color: var(--color-alert);
+}
+
+.alert--warning button,
+.alert--alert button {
+  background: var(--color-alert);
+}
+
+.alert--alert {
+  background: color-mix(in srgb, var(--color-alert) 18%, var(--color-bg));
+  animation:
+    alert-in 240ms ease-out,
+    alert-pulse 1.2s ease-in-out 240ms 3;
+}
+
+@keyframes alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.75rem);
+  }
+}
+
+@keyframes alert-pulse {
+  50% {
+    box-shadow: 0 0 2.5rem var(--color-alert);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alert,
+  .alert--alert {
+    animation: none;
+  }
+}

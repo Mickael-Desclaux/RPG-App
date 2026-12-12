@@ -51,6 +51,46 @@ export type Notify = {
 
 export type MinigameToggle = { minigameId: MinigameId };
 
+const at = z.iso.datetime();
+const messageId = z
+  .string()
+  .min(1)
+  .transform((id) => id as MessageId);
+
+export const SpeakEntry = z.strictObject({
+  kind: z.literal("speak"),
+  id: messageId,
+  at,
+  target: Target,
+  text: z.string().min(1),
+  lineId: LineId.optional(),
+});
+export type SpeakEntry = z.infer<typeof SpeakEntry>;
+
+export const NotifyEntry = z.strictObject({
+  kind: z.literal("notify"),
+  id: messageId,
+  at,
+  target: Target,
+  title: z.string().min(1),
+  body: z.string().min(1),
+  level: NotifyLevel,
+});
+export type NotifyEntry = z.infer<typeof NotifyEntry>;
+
+export const JournalEntry = z.discriminatedUnion("kind", [
+  SpeakEntry,
+  NotifyEntry,
+  z.strictObject({
+    kind: z.literal("minigame"),
+    at,
+    target: Target,
+    minigameId: MinigameId,
+    action: z.enum(["unlock", "lock"]),
+  }),
+]);
+export type JournalEntry = z.infer<typeof JournalEntry>;
+
 export type ServerToClientEvents = {
   "ai:speak": (payload: AiSpeak) => void;
   notify: (payload: Notify) => void;
@@ -123,7 +163,11 @@ export type SessionSummary = { code: SessionCode; createdAt: string; players: nu
 
 export type PlayerPresence = { id: PlayerId; name: string; connected: boolean };
 
-export type SessionSnapshot = { code: SessionCode; players: PlayerPresence[] };
+export type SessionSnapshot = {
+  code: SessionCode;
+  players: PlayerPresence[];
+  journal: JournalEntry[];
+};
 
 export type ServerToGmEvents = {
   "session:list": (payload: { sessions: SessionSummary[] }) => void;

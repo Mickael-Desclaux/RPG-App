@@ -1,11 +1,13 @@
 import type {
   JoinRejected,
+  Notify,
   PlayerSessionState,
   PlayerToServerEvents,
   ServerToClientEvents,
 } from "@rpg/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
+import { signal } from "./signal";
 
 type PlayerSocket = Socket<ServerToClientEvents, PlayerToServerEvents>;
 
@@ -47,6 +49,7 @@ export function usePlayerSession() {
     return seat ? { kind: "joining", seat } : { kind: "form", error: null };
   });
   const [online, setOnline] = useState(false);
+  const [alerts, setAlerts] = useState<Notify[]>([]);
   const seatRef = useRef(phase.kind === "joining" ? phase.seat : null);
   const socketRef = useRef<PlayerSocket | null>(null);
 
@@ -69,6 +72,10 @@ export function usePlayerSession() {
       seatRef.current = seat;
       localStorage.setItem(SEAT_KEY, JSON.stringify(seat));
       setPhase({ kind: "joined", state });
+    });
+    socket.on("notify", (notify) => {
+      setAlerts((current) => [...current, notify]);
+      signal(notify.level);
     });
     socket.on("join:rejected", ({ reason }) => {
       seatRef.current = null;
@@ -96,12 +103,18 @@ export function usePlayerSession() {
     [emitJoin],
   );
 
+  const dismiss = useCallback(
+    (id: Notify["id"]) => setAlerts((current) => current.filter((alert) => alert.id !== id)),
+    [],
+  );
+
   const leave = useCallback(() => {
     seatRef.current = null;
+    setAlerts([]);
     localStorage.removeItem(SEAT_KEY);
     setPhase({ kind: "form", error: null });
     socketRef.current?.disconnect().connect();
   }, []);
 
-  return { phase, online, join, leave };
+  return { phase, online, alerts, join, leave, dismiss };
 }
