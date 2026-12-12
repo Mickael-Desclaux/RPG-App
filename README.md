@@ -4,6 +4,7 @@ App compagnon pour un jeu de rôle de science-fiction. La MJ pilote l'app depuis
 
 - [Brief](docs/brief.md) : fonctionnalités, stack, contraintes, direction artistique.
 - [Roadmap](ROADMAP.md) : les tickets dans l'ordre, un par session.
+- [Lancer une partie](docs/session.md) : Tailscale Funnel, veille du PC, installation sur les téléphones.
 
 ## Démarrage
 
@@ -22,7 +23,7 @@ pnpm test
 pnpm session
 ```
 
-La commande rebuild si les sources ont changé, démarre le serveur et affiche l'URL joueurs avec un QR code, puis l'URL de la console MJ. Ctrl-C arrête la partie. L'URL vient de `PUBLIC_URL` dans le `.env` (l'URL Tailscale Funnel) ; voir `.env.example`.
+La commande rebuild si les sources ont changé, démarre le serveur et affiche l'URL joueurs avec un QR code, puis l'URL de la console MJ. Ctrl-C arrête la partie. L'URL vient de `PUBLIC_URL` dans le `.env` (l'URL Tailscale Funnel) ; voir `.env.example`. La mise en place de Tailscale Funnel et le déroulé complet d'une partie sont dans [docs/session.md](docs/session.md).
 
 ## Développement
 
