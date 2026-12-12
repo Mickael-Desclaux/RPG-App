@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { Inject } from "@nestjs/common";
 import {
   ConnectedSocket,
@@ -14,19 +14,28 @@ import {
   GM_UNAUTHORIZED,
   GmAuth,
   type GmToServerEvents,
+  type MessageId,
+  type NotifyEntry,
   parseClientPayload,
   type ServerToGmEvents,
   type SessionCode,
   type SessionSnapshot,
 } from "@rpg/shared";
-import type { Namespace, Socket } from "socket.io";
+import type { DefaultEventsMap, Namespace, Socket } from "socket.io";
 import { CONFIG, type Config } from "./config";
+import type { PlayerNamespace } from "./player.gateway";
 import { Presence } from "./presence";
-import { createSession, newSessionCode } from "./session";
+import { targetRooms } from "./rooms";
+import { createSession, newSessionCode, record, sessionTarget } from "./session";
 import { SessionStore } from "./session-store";
 
 export type GmNamespace = Namespace<GmToServerEvents, ServerToGmEvents>;
-type GmSocket = Socket<GmToServerEvents, ServerToGmEvents>;
+type GmSocket = Socket<
+  GmToServerEvents,
+  ServerToGmEvents,
+  DefaultEventsMap,
+  { code?: SessionCode }
+>;
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
@@ -74,6 +83,30 @@ export class GmGateway implements OnGatewayInit<GmNamespace>, OnGatewayConnectio
     }
   }
 
+  @SubscribeMessage("gm:notify")
+  notify(@ConnectedSocket() socket: GmSocket, @MessageBody() payload: unknown) {
+    const parsed = parseClientPayload("gm:notify", payload);
+    const code = socket.data.code;
+    const state = code && this.store.get(code);
+    if (!parsed.success || !state) return;
+    const target = sessionTarget(state, parsed.data.target);
+    if (!target) return;
+    const { title, body, level } = parsed.data;
+    const id = randomUUID() as MessageId;
+    const entry: NotifyEntry = {
+      kind: "notify",
+      id,
+      at: new Date().toISOString(),
+      target,
+      title,
+      body,
+      level,
+    };
+    this.store.save(record(state, entry));
+    this.players().to(targetRooms(state.code, target)).emit("notify", { id, title, body, level });
+    this.publish(state.code);
+  }
+
   publish(code: SessionCode) {
     const snapshot = this.snapshot(code);
     if (snapshot) this.namespace.to(code).emit("session:snapshot", snapshot);
@@ -83,8 +116,13 @@ export class GmGateway implements OnGatewayInit<GmNamespace>, OnGatewayConnectio
   private watch(socket: GmSocket, code: SessionCode) {
     for (const room of socket.rooms) if (room !== socket.id) socket.leave(room);
     socket.join(code);
+    socket.data.code = code;
     const snapshot = this.snapshot(code);
     if (snapshot) socket.emit("session:snapshot", snapshot);
+  }
+
+  private players(): PlayerNamespace {
+    return this.namespace.server.of("/") as unknown as PlayerNamespace;
   }
 
   private list() {
@@ -103,6 +141,6 @@ export class GmGateway implements OnGatewayInit<GmNamespace>, OnGatewayConnectio
       name,
       connected: this.presence.isConnected(code, id),
     }));
-    return { code, players };
+    return { code, players, journal: state.journal };
   }
 }

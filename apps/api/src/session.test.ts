@@ -1,7 +1,6 @@
-import { PlayerId } from "@rpg/shared";
+import { type JournalEntry, PlayerId } from "@rpg/shared";
 import { describe, expect, it } from "vitest";
 import {
-  type JournalEntry,
   joinPlayer,
   newSessionCode,
   recentLines,

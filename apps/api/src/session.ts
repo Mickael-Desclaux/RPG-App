@@ -1,66 +1,44 @@
 import { randomInt } from "node:crypto";
 import {
-  LineId,
-  type MessageId,
-  MinigameId,
-  NotifyLevel,
+  JournalEntry,
+  type MinigameId,
   PlayerId,
   SessionCode,
-  Target,
+  type SpeakEntry,
+  type Target,
 } from "@rpg/shared";
 import { z } from "zod";
 
-const at = z.iso.datetime();
-const messageId = z
-  .string()
-  .min(1)
-  .transform((id) => id as MessageId);
-
-const Player = z.strictObject({ id: PlayerId, name: z.string().min(1), joinedAt: at });
-
-const SpeakEntry = z.strictObject({
-  kind: z.literal("speak"),
-  id: messageId,
-  at,
-  target: Target,
-  text: z.string().min(1),
-  lineId: LineId.optional(),
+const Player = z.strictObject({
+  id: PlayerId,
+  name: z.string().min(1),
+  joinedAt: z.iso.datetime(),
 });
-
-const JournalEntry = z.discriminatedUnion("kind", [
-  SpeakEntry,
-  z.strictObject({
-    kind: z.literal("notify"),
-    id: messageId,
-    at,
-    target: Target,
-    title: z.string().min(1),
-    body: z.string().min(1),
-    level: NotifyLevel,
-  }),
-  z.strictObject({
-    kind: z.literal("minigame"),
-    at,
-    target: Target,
-    minigameId: MinigameId,
-    action: z.enum(["unlock", "lock"]),
-  }),
-]);
 
 export const SessionState = z.strictObject({
   code: SessionCode,
-  createdAt: at,
+  createdAt: z.iso.datetime(),
   players: z.array(Player),
   journal: z.array(JournalEntry),
 });
 
 export type Player = z.infer<typeof Player>;
-export type SpeakEntry = z.infer<typeof SpeakEntry>;
-export type JournalEntry = z.infer<typeof JournalEntry>;
 export type SessionState = z.infer<typeof SessionState>;
 
-const reaches = (target: Target, playerId: PlayerId) =>
+export const reaches = (target: Target, playerId: PlayerId) =>
   target === "all" || target.playerIds.includes(playerId);
+
+export function sessionTarget(state: SessionState, target: Target): Target | undefined {
+  if (target === "all") return target;
+  const playerIds = [...new Set(target.playerIds)].filter((id) =>
+    state.players.some((player) => player.id === id),
+  );
+  return playerIds.length > 0 ? { playerIds } : undefined;
+}
+
+export function record(state: SessionState, entry: JournalEntry): SessionState {
+  return { ...state, journal: [...state.journal, entry] };
+}
 
 export function unlockedMinigames(state: SessionState, playerId: PlayerId): MinigameId[] {
   const unlocked = new Set<MinigameId>();

@@ -1,9 +1,10 @@
 import { PlayerName, SessionCode } from "@rpg/shared";
 import { type FormEvent, useState } from "react";
+import { Alerts } from "./Alerts";
 import { type Seat, usePlayerSession } from "./usePlayerSession";
 
 export function App() {
-  const { phase, online, join, leave } = usePlayerSession();
+  const { phase, online, alerts, join, leave, dismiss } = usePlayerSession();
 
   return (
     <main>
@@ -23,6 +24,7 @@ export function App() {
           <button type="button" onClick={leave}>
             Changer de session
           </button>
+          <Alerts alerts={alerts} onDismiss={dismiss} />
         </>
       )}
     </main>
