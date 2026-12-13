@@ -4,6 +4,7 @@ import {
   type GmAuth,
   type GmToServerEvents,
   type JournalEntry,
+  type LinesLibrary,
   NotifyLevel,
   type PlayerPresence,
   type ServerToGmEvents,
@@ -11,7 +12,7 @@ import {
   type SessionSummary,
   type Target,
 } from "@rpg/shared";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 
 type GmSocket = Socket<ServerToGmEvents, GmToServerEvents>;
@@ -34,6 +35,7 @@ export function App() {
   const [socket, setSocket] = useState<GmSocket | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [snapshot, setSnapshot] = useState<SessionSnapshot | null>(null);
+  const [library, setLibrary] = useState<LinesLibrary | null>(null);
 
   useEffect(() => {
     if (password === null) return;
@@ -60,6 +62,7 @@ export function App() {
       watching = true;
       if (last) socket.emit("gm:session:open", { sessionCode: last });
     });
+    socket.on("lines:library", setLibrary);
     socket.on("session:snapshot", (next) => {
       watching = true;
       localStorage.setItem(SESSION_KEY, next.code);
@@ -90,7 +93,7 @@ export function App() {
       {snapshot && socket && status === "connected" && (
         <>
           <NotifyForm socket={socket} players={snapshot.players} />
-          <SpeakForm socket={socket} players={snapshot.players} />
+          {library && <AiPanel socket={socket} players={snapshot.players} library={library} />}
         </>
       )}
       {snapshot && <Journal journal={snapshot.journal} players={snapshot.players} />}
@@ -130,6 +133,7 @@ const levels: Record<NotifyLevel, string> = {
 };
 
 function useTargetPicker(players: PlayerPresence[]) {
+  const scopeName = useId();
   const [scope, setScope] = useState<"all" | "some">("all");
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
 
@@ -150,7 +154,7 @@ function useTargetPicker(players: PlayerPresence[]) {
       <label>
         <input
           type="radio"
-          name="scope"
+          name={scopeName}
           checked={scope === "all"}
           onChange={() => setScope("all")}
         />{" "}
@@ -159,7 +163,7 @@ function useTargetPicker(players: PlayerPresence[]) {
       <label>
         <input
           type="radio"
-          name="scope"
+          name={scopeName}
           checked={scope === "some"}
           onChange={() => setScope("some")}
         />{" "}
@@ -243,8 +247,13 @@ function NotifyForm({
   );
 }
 
-function SpeakForm({ socket, players }: Readonly<{ socket: GmSocket; players: PlayerPresence[] }>) {
+function AiPanel({
+  socket,
+  players,
+  library,
+}: Readonly<{ socket: GmSocket; players: PlayerPresence[]; library: LinesLibrary }>) {
   const [picker, target] = useTargetPicker(players);
+  const { scenarios } = library;
   const [invalid, setInvalid] = useState<string | null>(null);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -260,8 +269,39 @@ function SpeakForm({ socket, players }: Readonly<{ socket: GmSocket; players: Pl
   return (
     <section aria-labelledby="speak-title">
       <h2 id="speak-title">IA de bord</h2>
+      {picker}
+      {scenarios.length === 0 ? (
+        <p>Aucune réplique dans content/lines.</p>
+      ) : (
+        scenarios.map((scenario) => (
+          <details key={scenario.id} open={scenarios.length === 1}>
+            <summary>{scenario.title}</summary>
+            {scenario.scenes.map((scene) => (
+              <section key={scene.title}>
+                <h3>{scene.title}</h3>
+                <ul>
+                  {scene.lines.map((line) => (
+                    <li key={line.id}>
+                      <small>{line.id}</small>
+                      <p style={{ whiteSpace: "pre-line" }}>{line.text}</p>
+                      <button
+                        type="button"
+                        disabled={!target}
+                        onClick={() =>
+                          target && socket.emit("gm:speak", { target, lineId: line.id })
+                        }
+                      >
+                        Envoyer
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </details>
+        ))
+      )}
       <form onSubmit={submit} noValidate>
-        {picker}
         <p>
           <label>
             Texte <textarea name="text" maxLength={2000} rows={3} required />
@@ -288,7 +328,7 @@ function describeEntry(entry: JournalEntry) {
     case "notify":
       return `Notification ${levels[entry.level].toLowerCase()} « ${entry.title} » : ${entry.body}`;
     case "speak":
-      return `Réplique : ${entry.text}`;
+      return `Réplique${entry.lineId ? ` ${entry.lineId}` : ""} : ${entry.text}`;
     case "minigame":
       return `Mini-jeu ${entry.minigameId} ${entry.action === "unlock" ? "débloqué" : "verrouillé"}`;
   }
