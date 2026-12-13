@@ -4,13 +4,18 @@ import { AiPanel } from "./AiPanel";
 import { Alerts } from "./Alerts";
 import { speak, unlockAudio, useAudioState } from "./audio";
 import { Notes } from "./Notes";
-import { type Seat, usePlayerSession } from "./usePlayerSession";
+import { type Link, type Seat, usePlayerSession } from "./usePlayerSession";
 
 const tabs = { terminal: "Terminal", notes: "Notes" } as const;
 type Tab = keyof typeof tabs;
 
+const linkBanners: Record<Exclude<Link, "connected">, string> = {
+  "no-network": "Hors ligne. Tes notes restent disponibles.",
+  "server-unreachable": "Serveur injoignable, reconnexion…",
+};
+
 export function App() {
-  const { phase, online, alerts, transmissions, join, leave, dismiss } = usePlayerSession();
+  const { phase, link, alerts, transmissions, join, leave, dismiss } = usePlayerSession();
   const audio = useAudioState();
   const [tab, setTab] = useState<Tab>("terminal");
   const welcomed = useRef(false);
@@ -26,6 +31,11 @@ export function App() {
 
   return (
     <>
+      {link !== "connected" && (
+        <p className="link-banner" role="status">
+          {linkBanners[link]}
+        </p>
+      )}
       <main
         id="panel-terminal"
         role="tabpanel"
@@ -35,14 +45,16 @@ export function App() {
         <h1>RPG-App</h1>
         {phase.kind === "form" && <JoinForm error={phase.error} onJoin={join} />}
         {phase.kind === "joining" && (
-          <p role="status">{online ? "Connexion à la session…" : "Connexion au serveur…"}</p>
+          <p role="status">
+            {link === "connected" ? "Connexion à la session…" : "En attente du serveur…"}
+          </p>
         )}
         {phase.kind === "joined" && (
           <>
             <p role="status">
-              {online
+              {link === "connected"
                 ? `Connecté à la session ${phase.state.sessionCode}`
-                : "Connexion perdue, reconnexion…"}
+                : `Session ${phase.state.sessionCode} : en attente de reconnexion`}
             </p>
             <p>Joueur : {phase.state.player.name}</p>
             <button type="button" onClick={leave}>
