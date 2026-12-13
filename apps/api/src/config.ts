@@ -13,6 +13,8 @@ export const fronts: Fronts = {
   gm: resolve(repoRoot, "apps/gm/dist"),
 };
 
+export const linesDir = resolve(repoRoot, "content/lines");
+
 export type Config = {
   readonly port: number;
   readonly gmPassword: string;

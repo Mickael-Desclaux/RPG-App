@@ -14,6 +14,7 @@ import {
   GM_UNAUTHORIZED,
   GmAuth,
   type GmToServerEvents,
+  type LinesLibrary,
   type MessageId,
   type NotifyEntry,
   parseClientPayload,
@@ -25,6 +26,7 @@ import {
 } from "@rpg/shared";
 import type { DefaultEventsMap, Namespace, Socket } from "socket.io";
 import { CONFIG, type Config } from "./config";
+import { LINES } from "./lines";
 import type { PlayerNamespace } from "./player.gateway";
 import { Presence } from "./presence";
 import { targetRooms } from "./rooms";
@@ -54,6 +56,7 @@ export class GmGateway implements OnGatewayInit<GmNamespace>, OnGatewayConnectio
     @Inject(CONFIG) private readonly config: Config,
     private readonly store: SessionStore,
     private readonly presence: Presence,
+    @Inject(LINES) private readonly library: LinesLibrary,
   ) {}
 
   afterInit(namespace: GmNamespace) {
@@ -66,6 +69,7 @@ export class GmGateway implements OnGatewayInit<GmNamespace>, OnGatewayConnectio
 
   handleConnection(socket: GmSocket) {
     socket.emit("session:list", this.list());
+    socket.emit("lines:library", this.library);
   }
 
   @SubscribeMessage("gm:session:create")

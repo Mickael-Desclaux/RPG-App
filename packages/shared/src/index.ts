@@ -11,12 +11,12 @@ export const SessionCode = z
   .brand<"SessionCode">();
 export type SessionCode = z.infer<typeof SessionCode>;
 
-const contentId = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+export const ContentId = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 
-export const MinigameId = contentId.brand<"MinigameId">();
+export const MinigameId = ContentId.brand<"MinigameId">();
 export type MinigameId = z.infer<typeof MinigameId>;
 
-export const LineId = contentId.brand<"LineId">();
+export const LineId = ContentId.brand<"LineId">();
 export type LineId = z.infer<typeof LineId>;
 
 export type MessageId = string & z.$brand<"MessageId">;
@@ -32,7 +32,7 @@ export type NotifyLevel = z.infer<typeof NotifyLevel>;
 
 export const PlayerName = z.string().trim().min(1).max(32);
 
-const text = z.string().trim().min(1).max(2000);
+export const SpeakText = z.string().trim().min(1).max(2000);
 const title = z.string().trim().min(1).max(80);
 
 export type AiSpeak = {
@@ -48,6 +48,11 @@ export type Notify = {
   body: string;
   level: NotifyLevel;
 };
+
+export type Line = { id: LineId; text: string };
+export type Scene = { title: string; lines: Line[] };
+export type Scenario = { id: string; title: string; scenes: Scene[] };
+export type LinesLibrary = { scenarios: Scenario[] };
 
 export type MinigameToggle = { minigameId: MinigameId };
 
@@ -122,13 +127,13 @@ export const clientEventSchemas = {
     payload: z.unknown().optional(),
   }),
   "gm:speak": z.union([
-    z.strictObject({ target: Target, text }),
+    z.strictObject({ target: Target, text: SpeakText }),
     z.strictObject({ target: Target, lineId: LineId }),
   ]),
   "gm:notify": z.strictObject({
     target: Target,
     title,
-    body: text,
+    body: SpeakText,
     level: NotifyLevel,
   }),
   "gm:minigame": z.strictObject({
@@ -172,6 +177,7 @@ export type SessionSnapshot = {
 export type ServerToGmEvents = {
   "session:list": (payload: { sessions: SessionSummary[] }) => void;
   "session:snapshot": (payload: SessionSnapshot) => void;
+  "lines:library": (payload: LinesLibrary) => void;
 };
 
 export const GM_NAMESPACE = "/gm";
