@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type INestApplication, Logger } from "@nestjs/common";
 import {
+  type AiSpeak,
   GM_NAMESPACE,
   type GmToServerEvents,
   type Notify,
@@ -238,7 +239,7 @@ describe("sessions et présence", () => {
   });
 });
 
-describe("notifications MJ → joueurs", () => {
+describe("notifications et répliques MJ → joueurs", () => {
   async function table() {
     const started = await start();
     const mj = await gm(started.url);
@@ -250,7 +251,9 @@ describe("notifications MJ → joueurs", () => {
       await state;
       const received: Notify[] = [];
       tab.on("notify", (notify) => received.push(notify));
-      return { tab, received };
+      const spoken: AiSpeak[] = [];
+      tab.on("ai:speak", (line) => spoken.push(line));
+      return { tab, received, spoken };
     };
     return {
       ...started,
@@ -326,5 +329,50 @@ describe("notifications MJ → joueurs", () => {
     expect((await logged).journal.map((e) => e.kind === "notify" && e.title)).toEqual(["Valide"]);
     await new Promise((done) => setTimeout(done, 50));
     expect(r.received.map((n) => n.title)).toEqual(["Valide"]);
+  });
+
+  it("fait parler l'IA au joueur ciblé, puis à tous", async () => {
+    const { mj, ripley: r, hicks: h } = await table();
+
+    const first = journaled(mj, 1);
+    mj.emit("gm:speak", { target: { playerIds: [hicks] }, text: "Hicks, au rapport." });
+    await first;
+    const second = journaled(mj, 2);
+    mj.emit("gm:speak", { target: "all", text: "Bienvenue à bord." });
+    await second;
+    await new Promise((done) => setTimeout(done, 50));
+
+    expect(h.spoken).toEqual([
+      { id: expect.any(String), text: "Hicks, au rapport." },
+      { id: expect.any(String), text: "Bienvenue à bord." },
+    ]);
+    expect(r.spoken.map((line) => line.text)).toEqual(["Bienvenue à bord."]);
+  });
+
+  it("inscrit la réplique au journal", async () => {
+    const { mj } = await table();
+    const logged = journaled(mj, 1);
+    mj.emit("gm:speak", { target: { playerIds: [ripley] }, text: "Ripley, ici Mère." });
+    expect((await logged).journal).toEqual([
+      {
+        kind: "speak",
+        id: expect.any(String),
+        at: expect.any(String),
+        target: { playerIds: [ripley] },
+        text: "Ripley, ici Mère.",
+      },
+    ]);
+  });
+
+  it("ignore une réplique tirée de la bibliothèque", async () => {
+    const { mj, ripley: r } = await table();
+    mj.emit("gm:speak", { target: "all", lineId: "intro-1" });
+    const logged = journaled(mj, 1);
+    mj.emit("gm:speak", { target: "all", text: "Texte libre" });
+    expect((await logged).journal.map((e) => e.kind === "speak" && e.text)).toEqual([
+      "Texte libre",
+    ]);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(r.spoken.map((line) => line.text)).toEqual(["Texte libre"]);
   });
 });
