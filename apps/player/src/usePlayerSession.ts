@@ -1,4 +1,5 @@
 import type {
+  AiSpeak,
   JoinRejected,
   Notify,
   PlayerSessionState,
@@ -50,6 +51,7 @@ export function usePlayerSession() {
   });
   const [online, setOnline] = useState(false);
   const [alerts, setAlerts] = useState<Notify[]>([]);
+  const [line, setLine] = useState<AiSpeak | null>(null);
   const seatRef = useRef(phase.kind === "joining" ? phase.seat : null);
   const socketRef = useRef<PlayerSocket | null>(null);
 
@@ -77,6 +79,7 @@ export function usePlayerSession() {
       setAlerts((current) => [...current, notify]);
       signal(notify.level);
     });
+    socket.on("ai:speak", setLine);
     socket.on("join:rejected", ({ reason }) => {
       seatRef.current = null;
       localStorage.removeItem(SEAT_KEY);
@@ -111,10 +114,11 @@ export function usePlayerSession() {
   const leave = useCallback(() => {
     seatRef.current = null;
     setAlerts([]);
+    setLine(null);
     localStorage.removeItem(SEAT_KEY);
     setPhase({ kind: "form", error: null });
     socketRef.current?.disconnect().connect();
   }, []);
 
-  return { phase, online, alerts, join, leave, dismiss };
+  return { phase, online, alerts, line, join, leave, dismiss };
 }

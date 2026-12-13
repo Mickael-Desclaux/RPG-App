@@ -20,6 +20,8 @@ import {
   type ServerToGmEvents,
   type SessionCode,
   type SessionSnapshot,
+  type SpeakEntry,
+  type Target,
 } from "@rpg/shared";
 import type { DefaultEventsMap, Namespace, Socket } from "socket.io";
 import { CONFIG, type Config } from "./config";
@@ -86,11 +88,10 @@ export class GmGateway implements OnGatewayInit<GmNamespace>, OnGatewayConnectio
   @SubscribeMessage("gm:notify")
   notify(@ConnectedSocket() socket: GmSocket, @MessageBody() payload: unknown) {
     const parsed = parseClientPayload("gm:notify", payload);
-    const code = socket.data.code;
-    const state = code && this.store.get(code);
-    if (!parsed.success || !state) return;
-    const target = sessionTarget(state, parsed.data.target);
-    if (!target) return;
+    if (!parsed.success) return;
+    const scope = this.scope(socket, parsed.data.target);
+    if (!scope) return;
+    const { state, target } = scope;
     const { title, body, level } = parsed.data;
     const id = randomUUID() as MessageId;
     const entry: NotifyEntry = {
@@ -107,6 +108,21 @@ export class GmGateway implements OnGatewayInit<GmNamespace>, OnGatewayConnectio
     this.publish(state.code);
   }
 
+  @SubscribeMessage("gm:speak")
+  speak(@ConnectedSocket() socket: GmSocket, @MessageBody() payload: unknown) {
+    const parsed = parseClientPayload("gm:speak", payload);
+    if (!parsed.success || !("text" in parsed.data)) return;
+    const scope = this.scope(socket, parsed.data.target);
+    if (!scope) return;
+    const { state, target } = scope;
+    const { text } = parsed.data;
+    const id = randomUUID() as MessageId;
+    const entry: SpeakEntry = { kind: "speak", id, at: new Date().toISOString(), target, text };
+    this.store.save(record(state, entry));
+    this.players().to(targetRooms(state.code, target)).emit("ai:speak", { id, text });
+    this.publish(state.code);
+  }
+
   publish(code: SessionCode) {
     const snapshot = this.snapshot(code);
     if (snapshot) this.namespace.to(code).emit("session:snapshot", snapshot);
@@ -119,6 +135,12 @@ export class GmGateway implements OnGatewayInit<GmNamespace>, OnGatewayConnectio
     socket.data.code = code;
     const snapshot = this.snapshot(code);
     if (snapshot) socket.emit("session:snapshot", snapshot);
+  }
+
+  private scope(socket: GmSocket, requested: Target) {
+    const state = socket.data.code && this.store.get(socket.data.code);
+    const target = state && sessionTarget(state, requested);
+    return state && target ? { state, target } : undefined;
   }
 
   private players(): PlayerNamespace {

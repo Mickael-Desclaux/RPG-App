@@ -88,7 +88,10 @@ export function App() {
       <p role="status">{labels[status]}</p>
       {snapshot && <SessionPanel snapshot={snapshot} />}
       {snapshot && socket && status === "connected" && (
-        <NotifyForm socket={socket} players={snapshot.players} />
+        <>
+          <NotifyForm socket={socket} players={snapshot.players} />
+          <SpeakForm socket={socket} players={snapshot.players} />
+        </>
       )}
       {snapshot && <Journal journal={snapshot.journal} players={snapshot.players} />}
       {socket && status === "connected" && (
@@ -126,13 +129,9 @@ const levels: Record<NotifyLevel, string> = {
   alert: "Alerte",
 };
 
-function NotifyForm({
-  socket,
-  players,
-}: Readonly<{ socket: GmSocket; players: PlayerPresence[] }>) {
+function useTargetPicker(players: PlayerPresence[]) {
   const [scope, setScope] = useState<"all" | "some">("all");
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const [invalid, setInvalid] = useState<string | null>(null);
 
   const toggle = (id: string) =>
     setChosen((current) => {
@@ -141,18 +140,71 @@ function NotifyForm({
       return next;
     });
 
+  const playerIds = players.filter((p) => chosen.has(p.id)).map((p) => p.id);
+  const target: Target | undefined =
+    scope === "all" ? "all" : playerIds.length > 0 ? { playerIds } : undefined;
+
+  const picker = (
+    <fieldset>
+      <legend>Destinataires</legend>
+      <label>
+        <input
+          type="radio"
+          name="scope"
+          checked={scope === "all"}
+          onChange={() => setScope("all")}
+        />{" "}
+        Tous les joueurs
+      </label>{" "}
+      <label>
+        <input
+          type="radio"
+          name="scope"
+          checked={scope === "some"}
+          onChange={() => setScope("some")}
+        />{" "}
+        Joueurs choisis
+      </label>
+      {scope === "some" && (
+        <ul aria-label="Joueurs ciblés">
+          {players.map((player) => (
+            <li key={player.id}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={chosen.has(player.id)}
+                  onChange={() => toggle(player.id)}
+                />{" "}
+                {player.name}
+                {player.connected ? "" : " (déconnecté)"}
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+    </fieldset>
+  );
+  return [picker, target] as const;
+}
+
+const NO_TARGET = "Choisis au moins un joueur.";
+
+function NotifyForm({
+  socket,
+  players,
+}: Readonly<{ socket: GmSocket; players: PlayerPresence[] }>) {
+  const [picker, target] = useTargetPicker(players);
+  const [invalid, setInvalid] = useState<string | null>(null);
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const title = String(form.get("title") ?? "").trim();
     const body = String(form.get("body") ?? "").trim();
     const level = NotifyLevel.parse(form.get("level"));
-    const playerIds = players.filter((p) => chosen.has(p.id)).map((p) => p.id);
-    if (scope === "some" && playerIds.length === 0)
-      return setInvalid("Choisis au moins un joueur.");
+    if (!target) return setInvalid(NO_TARGET);
     if (title === "" || body === "") return setInvalid("Le titre et le message sont requis.");
     setInvalid(null);
-    const target = scope === "all" ? "all" : { playerIds };
     socket.emit("gm:notify", { target, title, body, level });
     event.currentTarget.reset();
   };
@@ -161,44 +213,7 @@ function NotifyForm({
     <section aria-labelledby="notify-title">
       <h2 id="notify-title">Notification</h2>
       <form onSubmit={submit} noValidate>
-        <fieldset>
-          <legend>Destinataires</legend>
-          <label>
-            <input
-              type="radio"
-              name="scope"
-              checked={scope === "all"}
-              onChange={() => setScope("all")}
-            />{" "}
-            Tous les joueurs
-          </label>{" "}
-          <label>
-            <input
-              type="radio"
-              name="scope"
-              checked={scope === "some"}
-              onChange={() => setScope("some")}
-            />{" "}
-            Joueurs choisis
-          </label>
-          {scope === "some" && (
-            <ul aria-label="Joueurs ciblés">
-              {players.map((player) => (
-                <li key={player.id}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={chosen.has(player.id)}
-                      onChange={() => toggle(player.id)}
-                    />{" "}
-                    {player.name}
-                    {player.connected ? "" : " (déconnecté)"}
-                  </label>
-                </li>
-              ))}
-            </ul>
-          )}
-        </fieldset>
+        {picker}
         <p>
           <label>
             Niveau{" "}
@@ -222,6 +237,37 @@ function NotifyForm({
           </label>
         </p>
         <button type="submit">Envoyer</button>
+        {invalid && <p role="alert">{invalid}</p>}
+      </form>
+    </section>
+  );
+}
+
+function SpeakForm({ socket, players }: Readonly<{ socket: GmSocket; players: PlayerPresence[] }>) {
+  const [picker, target] = useTargetPicker(players);
+  const [invalid, setInvalid] = useState<string | null>(null);
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const text = String(new FormData(event.currentTarget).get("text") ?? "").trim();
+    if (!target) return setInvalid(NO_TARGET);
+    if (text === "") return setInvalid("Le texte est requis.");
+    setInvalid(null);
+    socket.emit("gm:speak", { target, text });
+    event.currentTarget.reset();
+  };
+
+  return (
+    <section aria-labelledby="speak-title">
+      <h2 id="speak-title">IA de bord</h2>
+      <form onSubmit={submit} noValidate>
+        {picker}
+        <p>
+          <label>
+            Texte <textarea name="text" maxLength={2000} rows={3} required />
+          </label>
+        </p>
+        <button type="submit">Faire parler l'IA</button>
         {invalid && <p role="alert">{invalid}</p>}
       </form>
     </section>

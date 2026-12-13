@@ -1,11 +1,12 @@
 import { PlayerName, SessionCode } from "@rpg/shared";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { AiPanel } from "./AiPanel";
 import { Alerts } from "./Alerts";
 import { speak, unlockAudio, useAudioState } from "./audio";
 import { type Seat, usePlayerSession } from "./usePlayerSession";
 
 export function App() {
-  const { phase, online, alerts, join, leave, dismiss } = usePlayerSession();
+  const { phase, online, alerts, line, join, leave, dismiss } = usePlayerSession();
   const audio = useAudioState();
   const welcomed = useRef(false);
   const name = phase.kind === "joined" ? phase.state.player.name : null;
@@ -13,7 +14,7 @@ export function App() {
   useEffect(() => {
     if (welcomed.current || audio !== "ready" || name === null) return;
     welcomed.current = true;
-    speak(`Connexion établie. Bienvenue, ${name}.`);
+    speak({ text: `Connexion établie. Bienvenue, ${name}.` });
   }, [audio, name]);
 
   if (audio === "locked") return <InitScreen />;
@@ -36,6 +37,7 @@ export function App() {
           <button type="button" onClick={leave}>
             Changer de session
           </button>
+          <AiPanel line={line} />
           <Alerts alerts={alerts} onDismiss={dismiss} />
         </>
       )}

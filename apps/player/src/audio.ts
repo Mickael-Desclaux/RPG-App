@@ -46,10 +46,46 @@ export function unlockAudio() {
   for (const listener of listeners) listener();
 }
 
-export function speak(text: string): boolean {
+const isFrFr = (voice: SpeechSynthesisVoice) =>
+  voice.lang.replace("_", "-").toLowerCase() === "fr-fr";
+
+export function pickVoice(
+  voices: readonly SpeechSynthesisVoice[],
+  preferred?: string,
+): SpeechSynthesisVoice | undefined {
+  const ranking: ((voice: SpeechSynthesisVoice) => boolean)[] = [
+    (voice) => voice.name === preferred,
+    (voice) => isFrFr(voice) && voice.localService,
+    isFrFr,
+    (voice) => voice.lang.toLowerCase().startsWith("fr"),
+  ];
+  for (const matches of ranking) {
+    const voice = voices.find(matches);
+    if (voice) return voice;
+  }
+  return undefined;
+}
+
+// Chrome/Android chargent les voix en asynchrone : les demander tôt les rend disponibles au premier speak.
+if ("speechSynthesis" in globalThis) speechSynthesis.getVoices();
+
+export function silence() {
+  if ("speechSynthesis" in globalThis) speechSynthesis.cancel();
+}
+
+export function speak(
+  line: { text: string; voice?: string },
+  events: { onStart?(): void; onEnd?(): void } = {},
+): boolean {
   if (state === "locked" || !("speechSynthesis" in globalThis)) return false;
-  const utterance = new SpeechSynthesisUtterance(text);
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(line.text);
   utterance.lang = "fr-FR";
+  const voice = pickVoice(speechSynthesis.getVoices(), line.voice);
+  if (voice) utterance.voice = voice;
+  utterance.onstart = () => events.onStart?.();
+  utterance.onend = () => events.onEnd?.();
+  utterance.onerror = () => events.onEnd?.();
   speechSynthesis.speak(utterance);
   return true;
 }
