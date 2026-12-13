@@ -3,11 +3,16 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { AiPanel } from "./AiPanel";
 import { Alerts } from "./Alerts";
 import { speak, unlockAudio, useAudioState } from "./audio";
+import { Notes } from "./Notes";
 import { type Seat, usePlayerSession } from "./usePlayerSession";
+
+const tabs = { terminal: "Terminal", notes: "Notes" } as const;
+type Tab = keyof typeof tabs;
 
 export function App() {
   const { phase, online, alerts, transmissions, join, leave, dismiss } = usePlayerSession();
   const audio = useAudioState();
+  const [tab, setTab] = useState<Tab>("terminal");
   const welcomed = useRef(false);
   const name = phase.kind === "joined" ? phase.state.player.name : null;
 
@@ -20,28 +25,53 @@ export function App() {
   if (audio === "locked") return <InitScreen />;
 
   return (
-    <main>
-      <h1>RPG-App</h1>
-      {phase.kind === "form" && <JoinForm error={phase.error} onJoin={join} />}
-      {phase.kind === "joining" && (
-        <p role="status">{online ? "Connexion à la session…" : "Connexion au serveur…"}</p>
-      )}
-      {phase.kind === "joined" && (
-        <>
-          <p role="status">
-            {online
-              ? `Connecté à la session ${phase.state.sessionCode}`
-              : "Connexion perdue, reconnexion…"}
-          </p>
-          <p>Joueur : {phase.state.player.name}</p>
-          <button type="button" onClick={leave}>
-            Changer de session
+    <>
+      <main
+        id="panel-terminal"
+        role="tabpanel"
+        aria-labelledby="tab-terminal"
+        hidden={tab !== "terminal"}
+      >
+        <h1>RPG-App</h1>
+        {phase.kind === "form" && <JoinForm error={phase.error} onJoin={join} />}
+        {phase.kind === "joining" && (
+          <p role="status">{online ? "Connexion à la session…" : "Connexion au serveur…"}</p>
+        )}
+        {phase.kind === "joined" && (
+          <>
+            <p role="status">
+              {online
+                ? `Connecté à la session ${phase.state.sessionCode}`
+                : "Connexion perdue, reconnexion…"}
+            </p>
+            <p>Joueur : {phase.state.player.name}</p>
+            <button type="button" onClick={leave}>
+              Changer de session
+            </button>
+            <AiPanel transmissions={transmissions} />
+          </>
+        )}
+      </main>
+      <div id="panel-notes" role="tabpanel" aria-labelledby="tab-notes" hidden={tab !== "notes"}>
+        <Notes />
+      </div>
+      {phase.kind === "joined" && <Alerts alerts={alerts} onDismiss={dismiss} />}
+      <div className="tabs" role="tablist">
+        {(Object.keys(tabs) as Tab[]).map((key) => (
+          <button
+            key={key}
+            id={`tab-${key}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            aria-controls={`panel-${key}`}
+            onClick={() => setTab(key)}
+          >
+            {tabs[key]}
           </button>
-          <AiPanel transmissions={transmissions} />
-          <Alerts alerts={alerts} onDismiss={dismiss} />
-        </>
-      )}
-    </main>
+        ))}
+      </div>
+    </>
   );
 }
 
