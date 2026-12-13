@@ -21,6 +21,8 @@ export type Phase =
 
 export type Transmissions = { log: AiSpeak[]; play: boolean };
 
+export type Link = "connected" | "no-network" | "server-unreachable";
+
 const PLAYER_ID_KEY = "rpg-player-id";
 const SEAT_KEY = "rpg-seat";
 const LAST_LINE_KEY = "rpg-last-line";
@@ -64,7 +66,8 @@ export function usePlayerSession() {
     const seat = storedSeat();
     return seat ? { kind: "joining", seat } : { kind: "form", error: null };
   });
-  const [online, setOnline] = useState(false);
+  const [socketUp, setSocketUp] = useState(false);
+  const [networkUp, setNetworkUp] = useState(() => navigator.onLine);
   const [alerts, setAlerts] = useState<Notify[]>([]);
   const [transmissions, setTransmissions] = useState<Transmissions>(silent);
   const seatRef = useRef(phase.kind === "joining" ? phase.seat : null);
@@ -80,10 +83,10 @@ export function usePlayerSession() {
     const socket: PlayerSocket = io();
     socketRef.current = socket;
     socket.on("connect", () => {
-      setOnline(true);
+      setSocketUp(true);
       emitJoin();
     });
-    socket.on("disconnect", () => setOnline(false));
+    socket.on("disconnect", () => setSocketUp(false));
     socket.on("session:state", (state) => {
       const seat = { sessionCode: state.sessionCode, name: state.player.name };
       seatRef.current = seat;
@@ -103,13 +106,24 @@ export function usePlayerSession() {
       localStorage.removeItem(SEAT_KEY);
       setPhase({ kind: "form", error: rejections[reason] });
     });
-    const reconnectWhenVisible = () => {
-      if (document.visibilityState === "visible" && !socket.connected)
-        socket.disconnect().connect();
+    const reconnectNow = () => {
+      if (!socket.connected) socket.disconnect().connect();
     };
-    document.addEventListener("visibilitychange", reconnectWhenVisible);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") reconnectNow();
+    };
+    const onOnline = () => {
+      setNetworkUp(true);
+      reconnectNow();
+    };
+    const onOffline = () => setNetworkUp(false);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
     return () => {
-      document.removeEventListener("visibilitychange", reconnectWhenVisible);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
       socket.disconnect();
       socketRef.current = null;
     };
@@ -138,5 +152,7 @@ export function usePlayerSession() {
     socketRef.current?.disconnect().connect();
   }, []);
 
-  return { phase, online, alerts, transmissions, join, leave, dismiss };
+  const link: Link = socketUp ? "connected" : networkUp ? "server-unreachable" : "no-network";
+
+  return { phase, link, alerts, transmissions, join, leave, dismiss };
 }
