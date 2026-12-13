@@ -399,6 +399,12 @@ textarea:focus-visible {
   border: 1px solid var(--color-primary);
 }
 
+.note-editor__actions {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 0.75rem;
+}
+
 .note-editor__delete {
   background: var(--color-alert);
 }

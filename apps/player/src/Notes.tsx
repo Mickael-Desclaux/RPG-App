@@ -45,6 +45,11 @@ function Editor({ note, onClose }: Readonly<{ note: Note; onClose: () => void }>
     onClose();
   };
 
+  const save = async () => {
+    await saveNote(note.id, body);
+    close();
+  };
+
   const remove = () => {
     if (!confirm("Supprimer cette note ?")) return;
     void deleteNote(note.id);
@@ -64,9 +69,14 @@ function Editor({ note, onClose }: Readonly<{ note: Note; onClose: () => void }>
           void saveNote(note.id, event.target.value);
         }}
       />
-      <button type="button" className="note-editor__delete" onClick={remove}>
-        Supprimer
-      </button>
+      <div className="note-editor__actions">
+        <button type="button" onClick={save}>
+          Enregistrer
+        </button>
+        <button type="button" className="note-editor__delete" onClick={remove}>
+          Supprimer
+        </button>
+      </div>
     </section>
   );
 }
