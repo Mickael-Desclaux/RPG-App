@@ -1,4 +1,5 @@
 import type { NotifyLevel } from "@rpg/shared";
+import { audioContext } from "./audio";
 
 const tones: Record<NotifyLevel, number[]> = {
   info: [880],
@@ -14,20 +15,12 @@ const vibrations: Record<NotifyLevel, number[]> = {
 
 const BEEP = 0.12;
 
-let context: AudioContext | null = null;
-
-// iOS ne joue de son qu'après un geste : chaque tap relance le contexte audio.
-export function unlockAudio() {
-  context ??= new AudioContext();
-  if (context.state !== "running") void context.resume();
-}
-
 export function signal(level: NotifyLevel) {
   navigator.vibrate?.(vibrations[level]);
+  const context = audioContext();
   if (context?.state !== "running") return;
   const start = context.currentTime;
   tones[level].forEach((frequency, index) => {
-    if (!context) return;
     const at = start + index * BEEP * 1.5;
     const oscillator = context.createOscillator();
     const gain = context.createGain();

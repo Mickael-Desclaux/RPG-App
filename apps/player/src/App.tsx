@@ -1,10 +1,22 @@
 import { PlayerName, SessionCode } from "@rpg/shared";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Alerts } from "./Alerts";
+import { speak, unlockAudio, useAudioState } from "./audio";
 import { type Seat, usePlayerSession } from "./usePlayerSession";
 
 export function App() {
   const { phase, online, alerts, join, leave, dismiss } = usePlayerSession();
+  const audio = useAudioState();
+  const welcomed = useRef(false);
+  const name = phase.kind === "joined" ? phase.state.player.name : null;
+
+  useEffect(() => {
+    if (welcomed.current || audio !== "ready" || name === null) return;
+    welcomed.current = true;
+    speak(`Connexion établie. Bienvenue, ${name}.`);
+  }, [audio, name]);
+
+  if (audio === "locked") return <InitScreen />;
 
   return (
     <main>
@@ -27,6 +39,18 @@ export function App() {
           <Alerts alerts={alerts} onDismiss={dismiss} />
         </>
       )}
+    </main>
+  );
+}
+
+function InitScreen() {
+  return (
+    <main className="init">
+      <h1>RPG-App</h1>
+      <p className="init__flavor">&gt; Terminal en veille. Canal audio verrouillé.</p>
+      <button type="button" className="init__button" onClick={unlockAudio}>
+        Initialiser la connexion
+      </button>
     </main>
   );
 }
