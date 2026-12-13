@@ -2,7 +2,7 @@ import { registerSW } from "virtual:pwa-register";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { unlockAudio } from "./signal";
+import { resumeAudio } from "./audio";
 import "./theme.css";
 
 // Une PWA rouverte tourne d'abord sur la version en cache : la page se recharge
@@ -16,8 +16,8 @@ registerSW({
   },
 });
 
-document.addEventListener("pointerdown", unlockAudio);
-document.addEventListener("keydown", unlockAudio);
+document.addEventListener("pointerdown", resumeAudio);
+document.addEventListener("keydown", resumeAudio);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root introuvable");

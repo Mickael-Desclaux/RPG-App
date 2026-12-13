@@ -155,6 +155,55 @@ button:focus-visible {
     alert-pulse 1.2s ease-in-out 240ms 3;
 }
 
+.init {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1.5rem;
+  min-height: calc(100dvh - 4rem);
+  text-align: center;
+}
+
+.init::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 2px,
+    color-mix(in srgb, var(--color-primary) 6%, transparent) 2px 3px
+  );
+}
+
+.init h1 {
+  margin: 0;
+  text-shadow: 0 0 1rem color-mix(in srgb, var(--color-primary) 60%, transparent);
+}
+
+.init__flavor {
+  margin: 0;
+  color: var(--color-primary);
+}
+
+.init__flavor::after {
+  content: "_";
+  animation: init-blink 1s steps(1) infinite;
+}
+
+.init__button {
+  padding: 1.25rem 2rem;
+  font-size: 1.25rem;
+  box-shadow: 0 0 1.5rem color-mix(in srgb, var(--color-primary) 50%, transparent);
+}
+
+@keyframes init-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
 @keyframes alert-in {
   from {
     opacity: 0;
@@ -170,7 +219,8 @@ button:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .alert,
-  .alert--alert {
+  .alert--alert,
+  .init__flavor::after {
     animation: none;
   }
 }
