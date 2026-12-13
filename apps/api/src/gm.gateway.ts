@@ -14,6 +14,7 @@ import {
   GM_UNAUTHORIZED,
   GmAuth,
   type GmToServerEvents,
+  type LineId,
   type LinesLibrary,
   type MessageId,
   type NotifyEntry,
@@ -51,13 +52,20 @@ export function isGmPassword(auth: unknown, expected: string): boolean {
 @WebSocketGateway({ namespace: GM_NAMESPACE, serveClient: false })
 export class GmGateway implements OnGatewayInit<GmNamespace>, OnGatewayConnection<GmSocket> {
   @WebSocketServer() namespace!: GmNamespace;
+  private readonly lineTexts: ReadonlyMap<LineId, string>;
 
   constructor(
     @Inject(CONFIG) private readonly config: Config,
     private readonly store: SessionStore,
     private readonly presence: Presence,
     @Inject(LINES) private readonly library: LinesLibrary,
-  ) {}
+  ) {
+    this.lineTexts = new Map(
+      library.scenarios.flatMap(({ scenes }) =>
+        scenes.flatMap(({ lines }) => lines.map(({ id, text }) => [id, text] as const)),
+      ),
+    );
+  }
 
   afterInit(namespace: GmNamespace) {
     namespace.use((socket, next) =>
@@ -115,13 +123,16 @@ export class GmGateway implements OnGatewayInit<GmNamespace>, OnGatewayConnectio
   @SubscribeMessage("gm:speak")
   speak(@ConnectedSocket() socket: GmSocket, @MessageBody() payload: unknown) {
     const parsed = parseClientPayload("gm:speak", payload);
-    if (!parsed.success || !("text" in parsed.data)) return;
-    const scope = this.scope(socket, parsed.data.target);
+    if (!parsed.success) return;
+    const { target: requested, ...source } = parsed.data;
+    const text = "text" in source ? source.text : this.lineTexts.get(source.lineId);
+    if (text === undefined) return;
+    const scope = this.scope(socket, requested);
     if (!scope) return;
     const { state, target } = scope;
-    const { text } = parsed.data;
     const id = randomUUID() as MessageId;
-    const entry: SpeakEntry = { kind: "speak", id, at: new Date().toISOString(), target, text };
+    const at = new Date().toISOString();
+    const entry: SpeakEntry = { kind: "speak", id, at, target, ...source, text };
     this.store.save(record(state, entry));
     this.players().to(targetRooms(state.code, target)).emit("ai:speak", { id, text });
     this.publish(state.code);

@@ -6,7 +6,7 @@ import { speak, unlockAudio, useAudioState } from "./audio";
 import { type Seat, usePlayerSession } from "./usePlayerSession";
 
 export function App() {
-  const { phase, online, alerts, line, join, leave, dismiss } = usePlayerSession();
+  const { phase, online, alerts, transmissions, join, leave, dismiss } = usePlayerSession();
   const audio = useAudioState();
   const welcomed = useRef(false);
   const name = phase.kind === "joined" ? phase.state.player.name : null;
@@ -14,8 +14,8 @@ export function App() {
   useEffect(() => {
     if (welcomed.current || audio !== "ready" || name === null) return;
     welcomed.current = true;
-    speak({ text: `Connexion établie. Bienvenue, ${name}.` });
-  }, [audio, name]);
+    if (!transmissions.play) speak({ text: `Connexion établie. Bienvenue, ${name}.` });
+  }, [audio, name, transmissions.play]);
 
   if (audio === "locked") return <InitScreen />;
 
@@ -37,7 +37,7 @@ export function App() {
           <button type="button" onClick={leave}>
             Changer de session
           </button>
-          <AiPanel line={line} />
+          <AiPanel transmissions={transmissions} />
           <Alerts alerts={alerts} onDismiss={dismiss} />
         </>
       )}

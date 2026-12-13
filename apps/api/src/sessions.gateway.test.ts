@@ -24,6 +24,7 @@ type PlayerClient = Socket<ServerToClientEvents, PlayerToServerEvents>;
 const password = "mot-de-passe-mj";
 const ripley = "3f2b8c1e-4a5d-4e6f-8a7b-9c0d1e2f3a4b";
 const hicks = "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+const welcome = "Bienvenue à bord du Vanguard.";
 
 const sockets: Socket[] = [];
 const apps: INestApplication[] = [];
@@ -40,7 +41,10 @@ afterEach(async () => {
 async function start(dataDir = mkdtempSync(join(tmpdir(), "rpg-sessions-"))) {
   if (!dirs.includes(dataDir)) dirs.push(dataDir);
   const fronts = { player: join(dataDir, "player"), gm: join(dataDir, "gm") };
-  const app = await createApp({ port: 0, gmPassword: password, dataDir }, fronts);
+  const lines = join(dataDir, "lines");
+  mkdirSync(lines, { recursive: true });
+  writeFileSync(join(lines, "mission.md"), `# Mission\n## Arrivée\n### accueil\n${welcome}\n`);
+  const app = await createApp({ port: 0, gmPassword: password, dataDir }, fronts, lines);
   apps.push(app);
   await app.listen(0);
   const url = (await app.getUrl()).replace("[::1]", "localhost");
@@ -364,9 +368,28 @@ describe("notifications et répliques MJ → joueurs", () => {
     ]);
   });
 
-  it("ignore une réplique tirée de la bibliothèque", async () => {
+  it("dit la réplique de la bibliothèque au joueur ciblé et l'inscrit au journal", async () => {
+    const { mj, ripley: r, hicks: h } = await table();
+    const logged = journaled(mj, 1);
+    mj.emit("gm:speak", { target: { playerIds: [hicks] }, lineId: "accueil" });
+    expect((await logged).journal).toEqual([
+      {
+        kind: "speak",
+        id: expect.any(String),
+        at: expect.any(String),
+        target: { playerIds: [hicks] },
+        text: welcome,
+        lineId: "accueil",
+      },
+    ]);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(h.spoken).toEqual([{ id: expect.any(String), text: welcome }]);
+    expect(r.spoken).toEqual([]);
+  });
+
+  it("ignore une réplique absente de la bibliothèque", async () => {
     const { mj, ripley: r } = await table();
-    mj.emit("gm:speak", { target: "all", lineId: "intro-1" });
+    mj.emit("gm:speak", { target: "all", lineId: "inconnue" });
     const logged = journaled(mj, 1);
     mj.emit("gm:speak", { target: "all", text: "Texte libre" });
     expect((await logged).journal.map((e) => e.kind === "speak" && e.text)).toEqual([
@@ -374,5 +397,20 @@ describe("notifications et répliques MJ → joueurs", () => {
     ]);
     await new Promise((done) => setTimeout(done, 50));
     expect(r.spoken.map((line) => line.text)).toEqual(["Texte libre"]);
+  });
+
+  it("rend au joueur hors ligne la réplique envoyée en son absence", async () => {
+    const { url, mj, code, ripley: r } = await table();
+    const left = nextSnapshot(mj, (s) => s.players[0]?.connected === false);
+    r.tab.disconnect();
+    await left;
+    const logged = journaled(mj, 1);
+    mj.emit("gm:speak", { target: { playerIds: [ripley] }, lineId: "accueil" });
+    await logged;
+
+    const tab = await player(url);
+    const state = new Promise<PlayerSessionState>((done) => tab.once("session:state", done));
+    tab.emit("player:join", { sessionCode: code, playerId: ripley, name: "Ripley" });
+    expect((await state).recentLines).toEqual([{ id: expect.any(String), text: welcome }]);
   });
 });

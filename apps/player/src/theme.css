@@ -279,6 +279,25 @@ button:focus-visible {
   animation-delay: -0.45s;
 }
 
+.ai-log {
+  margin: 1.5rem 0;
+  color: color-mix(in srgb, var(--color-text) 60%, var(--color-bg));
+}
+
+.ai-log h2 {
+  font-size: 1rem;
+}
+
+.ai-log ol {
+  margin: 0;
+  padding-left: 1.25rem;
+  white-space: pre-wrap;
+}
+
+.ai-log li + li {
+  margin-top: 0.5rem;
+}
+
 @keyframes ai-wave {
   50% {
     transform: scaleY(1);

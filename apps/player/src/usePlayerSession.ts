@@ -19,8 +19,13 @@ export type Phase =
   | { kind: "joining"; seat: Seat }
   | { kind: "joined"; state: PlayerSessionState };
 
+export type Transmissions = { log: AiSpeak[]; play: boolean };
+
 const PLAYER_ID_KEY = "rpg-player-id";
 const SEAT_KEY = "rpg-seat";
+const LAST_LINE_KEY = "rpg-last-line";
+const LOG_SIZE = 10;
+const silent: Transmissions = { log: [], play: false };
 
 const rejections: Record<JoinRejected["reason"], string> = {
   "unknown-session": "Aucune session avec ce code. Vérifie le code donné par la MJ.",
@@ -33,6 +38,16 @@ function playerId(): string {
   const created = crypto.randomUUID();
   localStorage.setItem(PLAYER_ID_KEY, created);
   return created;
+}
+
+export function rememberHeard(line: AiSpeak) {
+  localStorage.setItem(LAST_LINE_KEY, line.id);
+}
+
+function onReturn(current: Transmissions, recentLines: AiSpeak[]): Transmissions {
+  const newest = recentLines.at(-1);
+  if (newest?.id === current.log.at(-1)?.id) return current;
+  return { log: recentLines, play: !!newest && newest.id !== localStorage.getItem(LAST_LINE_KEY) };
 }
 
 function storedSeat(): Seat | null {
@@ -51,7 +66,7 @@ export function usePlayerSession() {
   });
   const [online, setOnline] = useState(false);
   const [alerts, setAlerts] = useState<Notify[]>([]);
-  const [line, setLine] = useState<AiSpeak | null>(null);
+  const [transmissions, setTransmissions] = useState<Transmissions>(silent);
   const seatRef = useRef(phase.kind === "joining" ? phase.seat : null);
   const socketRef = useRef<PlayerSocket | null>(null);
 
@@ -74,12 +89,15 @@ export function usePlayerSession() {
       seatRef.current = seat;
       localStorage.setItem(SEAT_KEY, JSON.stringify(seat));
       setPhase({ kind: "joined", state });
+      setTransmissions((current) => onReturn(current, state.recentLines));
     });
     socket.on("notify", (notify) => {
       setAlerts((current) => [...current, notify]);
       signal(notify.level);
     });
-    socket.on("ai:speak", setLine);
+    socket.on("ai:speak", (line) =>
+      setTransmissions((current) => ({ log: [...current.log, line].slice(-LOG_SIZE), play: true })),
+    );
     socket.on("join:rejected", ({ reason }) => {
       seatRef.current = null;
       localStorage.removeItem(SEAT_KEY);
@@ -114,11 +132,11 @@ export function usePlayerSession() {
   const leave = useCallback(() => {
     seatRef.current = null;
     setAlerts([]);
-    setLine(null);
+    setTransmissions(silent);
     localStorage.removeItem(SEAT_KEY);
     setPhase({ kind: "form", error: null });
     socketRef.current?.disconnect().connect();
   }, []);
 
-  return { phase, online, alerts, line, join, leave, dismiss };
+  return { phase, online, alerts, transmissions, join, leave, dismiss };
 }
