@@ -31,7 +31,7 @@ import { LINES } from "./lines";
 import { MINIGAMES, type MinigameRegistry } from "./minigames";
 import type { PlayerNamespace } from "./player.gateway";
 import { Presence } from "./presence";
-import { targetRooms } from "./rooms";
+import { playerRoom, targetRooms } from "./rooms";
 import { createSession, newSessionCode, record, sessionTarget } from "./session";
 import { SessionStore } from "./session-store";
 
@@ -152,9 +152,18 @@ export class GmGateway implements OnGatewayInit<GmNamespace>, OnGatewayConnectio
     this.store.save(
       record(state, { kind: "minigame", at: new Date().toISOString(), target, minigameId, action }),
     );
-    const players = this.players().to(targetRooms(state.code, target));
-    if (action === "unlock") players.emit("minigame:unlock", { minigameId, title: game.title });
-    else players.emit("minigame:lock", { minigameId });
+    if (action === "unlock") {
+      const playerIds = target === "all" ? state.players.map(({ id }) => id) : target.playerIds;
+      for (const playerId of playerIds) {
+        this.players()
+          .to(playerRoom(state.code, playerId))
+          .emit("minigame:unlock", {
+            minigameId,
+            title: game.title,
+            ...game.screen(state.games[playerId]?.[minigameId]),
+          });
+      }
+    } else this.players().to(targetRooms(state.code, target)).emit("minigame:lock", { minigameId });
     this.publish(state.code);
   }
 

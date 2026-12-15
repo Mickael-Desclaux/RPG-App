@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import {
   JournalEntry,
-  type MinigameId,
+  MinigameId,
   PlayerId,
   SessionCode,
   type SpeakEntry,
@@ -20,6 +20,7 @@ export const SessionState = z.strictObject({
   createdAt: z.iso.datetime(),
   players: z.array(Player),
   journal: z.array(JournalEntry),
+  games: z.record(PlayerId, z.record(MinigameId, z.unknown())).default({}),
 });
 
 export type Player = z.infer<typeof Player>;
@@ -38,6 +39,16 @@ export function sessionTarget(state: SessionState, target: Target): Target | und
 
 export function record(state: SessionState, entry: JournalEntry): SessionState {
   return { ...state, journal: [...state.journal, entry] };
+}
+
+export function saveGame(
+  state: SessionState,
+  playerId: PlayerId,
+  minigameId: MinigameId,
+  game: unknown,
+): SessionState {
+  const saved = { ...state.games[playerId], [minigameId]: game };
+  return { ...state, games: { ...state.games, [playerId]: saved } };
 }
 
 export function unlockedMinigames(state: SessionState, playerId: PlayerId): MinigameId[] {
@@ -68,7 +79,7 @@ export function newSessionCode(taken: (code: SessionCode) => boolean): SessionCo
 }
 
 export function createSession(code: SessionCode, now: Date): SessionState {
-  return { code, createdAt: now.toISOString(), players: [], journal: [] };
+  return { code, createdAt: now.toISOString(), players: [], journal: [], games: {} };
 }
 
 export function joinPlayer(

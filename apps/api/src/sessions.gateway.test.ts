@@ -46,16 +46,13 @@ async function start(dataDir = mkdtempSync(join(tmpdir(), "rpg-sessions-"))) {
   writeFileSync(join(lines, "mission.md"), `# Mission\n## Arrivée\n### accueil\n${welcome}\n`);
   const games = join(dataDir, "minigames");
   mkdirSync(games, { recursive: true });
-  writeFileSync(
-    join(games, "porte.json"),
-    JSON.stringify({
-      id: "porte-soute",
-      type: "code",
-      title: "Porte de la soute",
-      prompt: "Code ?",
-      code: "0123",
-    }),
-  );
+  const keypad = (id: string, title: string, prompt: string, code: string) =>
+    writeFileSync(
+      join(games, `${id}.json`),
+      JSON.stringify({ id, title, game: "keypad", config: { prompt, code } }),
+    );
+  keypad("porte-soute", "Porte de la soute", "Code ?", "0123");
+  keypad("radar", "Radar", "Fréquence ?", "7");
   const app = await createApp({ port: 0, gmPassword: password, dataDir }, fronts, lines, games);
   apps.push(app);
   await app.listen(0);
@@ -90,6 +87,29 @@ async function createSession(mj: GmClient) {
   const created = nextSnapshot(mj, () => true);
   mj.emit("gm:session:create", {});
   return (await created).code;
+}
+
+const keypad = (attempts: number, unlocked: boolean) => ({
+  prompt: "Code ?",
+  attempts,
+  unlocked,
+});
+
+const porte = (attempts = 0, unlocked = false) => ({
+  id: "porte-soute",
+  title: "Porte de la soute",
+  game: "keypad",
+  view: keypad(attempts, unlocked),
+});
+
+function play(tab: PlayerClient, input: unknown, minigameId = "porte-soute") {
+  return tab.timeout(2000).emitWithAck("minigame:play", { minigameId, input });
+}
+
+function rejoin(tab: PlayerClient, sessionCode: string, playerId = ripley, name = "Ripley") {
+  const state = new Promise<PlayerSessionState>((done) => tab.once("session:state", done));
+  tab.emit("player:join", { sessionCode, playerId, name });
+  return state;
 }
 
 const presence = (snapshot: SessionSnapshot) =>
@@ -201,8 +221,7 @@ describe("sessions et présence", () => {
     expect(await state).toEqual({
       sessionCode: code,
       player: { id: ripley, name: "Ripley" },
-      unlockedMinigames: [],
-      minigameTitles: {},
+      minigames: [],
       recentLines: [],
     });
   });
@@ -220,7 +239,8 @@ describe("sessions et présence", () => {
         players: [{ id: ripley, name: "Ripley", joinedAt: at }],
         journal: [
           { kind: "minigame", at, target: "all", minigameId: "porte-soute", action: "unlock" },
-          { kind: "minigame", at, target: toHicks, minigameId: "quiz", action: "unlock" },
+          { kind: "minigame", at, target: toHicks, minigameId: "radar", action: "unlock" },
+          { kind: "minigame", at, target: "all", minigameId: "fantome", action: "unlock" },
           {
             kind: "speak",
             id: "m1",
@@ -235,19 +255,18 @@ describe("sessions et présence", () => {
       }),
     );
     const { url } = await start(dataDir);
-    const stateOf = async (playerId: string, name: string) => {
-      const tab = await player(url);
-      const state = new Promise<PlayerSessionState>((done) => tab.once("session:state", done));
-      tab.emit("player:join", { sessionCode: "AB12CD", playerId, name });
-      const { unlockedMinigames, recentLines } = await state;
-      return { unlockedMinigames, recentLines };
+    const stateOf = async (tab: PlayerClient, playerId: string, name: string) => {
+      const { minigames, recentLines } = await rejoin(tab, "AB12CD", playerId, name);
+      return { minigames: minigames.map(({ id }) => id), recentLines };
     };
-    expect(await stateOf(ripley, "Ripley")).toEqual({
-      unlockedMinigames: ["porte-soute"],
+    const tab = await player(url);
+    expect(await stateOf(tab, ripley, "Ripley")).toEqual({
+      minigames: ["porte-soute"],
       recentLines: [{ id: "m1", text: "Bienvenue à bord." }],
     });
-    expect(await stateOf(hicks, "Hicks")).toEqual({
-      unlockedMinigames: ["porte-soute", "quiz"],
+    expect(await play(tab, { guess: "0123" }, "fantome")).toEqual({ rejected: true });
+    expect(await stateOf(await player(url), hicks, "Hicks")).toEqual({
+      minigames: ["porte-soute", "radar"],
       recentLines: [
         { id: "m1", text: "Bienvenue à bord." },
         { id: "m2", text: "Hicks, au rapport." },
@@ -297,21 +316,18 @@ describe("actions MJ → joueurs", () => {
     const opened = new Promise((done) => r.tab.once("minigame:unlock", done));
     mj.emit("gm:minigame", { ...game, minigameId: "inconnu", action: "unlock" });
     mj.emit("gm:minigame", { ...game, action: "unlock" });
-    expect(await opened).toEqual({ minigameId: game.minigameId, title: "Porte de la soute" });
+    expect(await opened).toEqual({
+      minigameId: game.minigameId,
+      title: "Porte de la soute",
+      game: "keypad",
+      view: keypad(0, false),
+    });
 
-    const joined = (tab: PlayerClient, playerId: string, name: string) => {
-      const state = new Promise<PlayerSessionState>((done) => tab.once("session:state", done));
-      tab.emit("player:join", { sessionCode: code, playerId, name });
-      return state;
-    };
-    expect((await joined(h.tab, hicks, "Hicks")).unlockedMinigames).toEqual([]);
+    expect((await rejoin(h.tab, code, hicks, "Hicks")).minigames).toEqual([]);
     expect(hicksEvents).toEqual([]);
     r.tab.disconnect();
     const back = await player(url);
-    expect(await joined(back, ripley, "Ripley")).toMatchObject({
-      unlockedMinigames: ["porte-soute"],
-      minigameTitles: { "porte-soute": "Porte de la soute" },
-    });
+    expect((await rejoin(back, code)).minigames).toEqual([porte()]);
 
     const locked = new Promise((done) => back.once("minigame:lock", done));
     const logged = journaled(mj, 2);
@@ -325,8 +341,74 @@ describe("actions MJ → joueurs", () => {
         action,
       })),
     );
+    expect(await play(back, { guess: "0123" })).toEqual({ rejected: true });
     back.disconnect();
-    expect((await joined(await player(url), ripley, "Ripley")).unlockedMinigames).toEqual([]);
+    expect((await rejoin(await player(url), code)).minigames).toEqual([]);
+  });
+
+  it("joue au clavier du joueur autorisé et garde sa progression après redémarrage", async () => {
+    const { mj, url, code, dataDir, ripley: r, hicks: h } = await table();
+    expect(await play(r.tab, { guess: "0123" })).toEqual({ rejected: true });
+    const opened = new Promise((done) => r.tab.once("minigame:unlock", done));
+    mj.emit("gm:minigame", {
+      target: { playerIds: [ripley] },
+      minigameId: "porte-soute",
+      action: "unlock",
+    });
+    await opened;
+
+    expect(await play(await player(url), { guess: "0123" })).toEqual({ rejected: true });
+    expect(await play(h.tab, { guess: "0123" })).toEqual({ rejected: true });
+    expect(await play(r.tab, { guess: 123 })).toEqual({ rejected: true });
+    expect(await play(r.tab, {})).toEqual({ rejected: true });
+    expect(await play(r.tab, { guess: "123" })).toEqual({ view: keypad(1, false) });
+    expect(await play(r.tab, { guess: "0123" })).toEqual({ view: keypad(2, true) });
+    expect(await play(r.tab, { guess: "999" })).toEqual({ view: keypad(2, true) });
+
+    for (const socket of sockets.splice(0)) socket.disconnect();
+    await apps.splice(0)[0]?.close();
+    const second = await start(dataDir);
+    expect((await rejoin(await player(second.url), code)).minigames).toEqual([porte(2, true)]);
+  });
+
+  it("inscrit au journal MJ chaque partie acceptée, sans les refus", async () => {
+    const { mj, ripley: r } = await table();
+    const target = { playerIds: [ripley] };
+    const opened = journaled(mj, 1);
+    mj.emit("gm:minigame", { target, minigameId: "porte-soute", action: "unlock" });
+    await opened;
+    await play(r.tab, { guess: 123 });
+    const logged = journaled(mj, 3);
+    await play(r.tab, { guess: "123" });
+    await play(r.tab, { guess: "0123" });
+    const plays = (await logged).journal.slice(1);
+    expect(plays).toEqual(
+      ["Code « 123 » refusé (essai 1)", "Code « 0123 » accepté (essai 2)"].map((summary) => ({
+        kind: "minigame-play",
+        at: expect.any(String),
+        playerId: ripley,
+        minigameId: "porte-soute",
+        summary,
+      })),
+    );
+  });
+
+  it("débloque pour tous avec la progression propre à chaque joueur", async () => {
+    const { mj, ripley: r, hicks: h } = await table();
+    const unlocked = (tab: PlayerClient) =>
+      new Promise((done) => tab.once("minigame:unlock", ({ view }) => done(view)));
+    const opened = unlocked(r.tab);
+    mj.emit("gm:minigame", {
+      target: { playerIds: [ripley] },
+      minigameId: "porte-soute",
+      action: "unlock",
+    });
+    await opened;
+    await play(r.tab, { guess: "999" });
+
+    const views = [unlocked(r.tab), unlocked(h.tab)];
+    mj.emit("gm:minigame", { target: "all", minigameId: "porte-soute", action: "unlock" });
+    expect(await Promise.all(views)).toEqual([keypad(1, false), keypad(0, false)]);
   });
 
   it("n'envoie qu'au joueur ciblé, puis à tous", async () => {

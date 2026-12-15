@@ -8,7 +8,9 @@ import {
 } from "@nestjs/websockets";
 import {
   type PlayerId,
+  type PlayerSessionState,
   type PlayerToServerEvents,
+  type PlayReply,
   parseClientPayload,
   type ServerToClientEvents,
   type SessionCode,
@@ -18,7 +20,14 @@ import { GmGateway } from "./gm.gateway";
 import { MINIGAMES, type MinigameRegistry } from "./minigames";
 import { Presence } from "./presence";
 import { playerRoom } from "./rooms";
-import { joinPlayer, recentLines, type SessionState, unlockedMinigames } from "./session";
+import {
+  joinPlayer,
+  recentLines,
+  record,
+  type SessionState,
+  saveGame,
+  unlockedMinigames,
+} from "./session";
 import { SessionStore } from "./session-store";
 
 type Seat = { code: SessionCode; playerId: PlayerId };
@@ -37,13 +46,15 @@ function playerState(
   playerId: PlayerId,
   name: string,
   registry: MinigameRegistry,
-) {
-  const ids = unlockedMinigames(state, playerId);
+): PlayerSessionState {
   return {
     sessionCode: state.code,
     player: { id: playerId, name },
-    unlockedMinigames: ids,
-    minigameTitles: Object.fromEntries(ids.map((id) => [id, registry.get(id)?.title ?? id])),
+    minigames: unlockedMinigames(state, playerId).flatMap((id) => {
+      const minigame = registry.get(id);
+      if (!minigame) return [];
+      return [{ id, title: minigame.title, ...minigame.screen(state.games[playerId]?.[id]) }];
+    }),
     recentLines: recentLines(state, playerId, RECENT_LINES).map(({ id, text }) => ({ id, text })),
   };
 }
@@ -73,6 +84,28 @@ export class PlayerGateway implements OnGatewayDisconnect<PlayerSocket> {
     this.presence.connect(code, playerId, socket.id);
     socket.emit("session:state", playerState(joined, playerId, name, this.minigames));
     this.gm.publish(code);
+  }
+
+  @SubscribeMessage("minigame:play")
+  play(@ConnectedSocket() socket: PlayerSocket, @MessageBody() payload: unknown): PlayReply {
+    const seat = socket.data.seat;
+    const parsed = parseClientPayload("minigame:play", payload);
+    if (!seat || !parsed.success) return { rejected: true };
+    const { minigameId, input } = parsed.data;
+    const state = this.store.get(seat.code);
+    const minigame = this.minigames.get(minigameId);
+    if (!state || !minigame || !unlockedMinigames(state, seat.playerId).includes(minigameId)) {
+      return { rejected: true };
+    }
+    const played = minigame.play(state.games[seat.playerId]?.[minigameId], input, Math.random);
+    if (!played) return { rejected: true };
+    const { playerId } = seat;
+    const at = new Date().toISOString();
+    const saved = saveGame(state, playerId, minigameId, played.state);
+    const { summary } = played;
+    this.store.save(record(saved, { kind: "minigame-play", at, playerId, minigameId, summary }));
+    this.gm.publish(seat.code);
+    return { view: played.view };
   }
 
   handleDisconnect(socket: PlayerSocket) {

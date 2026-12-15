@@ -20,8 +20,10 @@ L'app **n'est pas déployée** : elle tourne sur **mon PC** (celui qui a le repo
 
 ### 2. Mini-jeux
 
-- **Simples, codés en React** : quiz, code à saisir pour déverrouiller quelque chose (porte, terminal, fichier…).
-- La MJ **débloque/verrouille** les mini-jeux depuis sa console et voit les résultats en temps réel (réussite, échec, tentatives).
+- **Sur mesure** : chaque mini-jeu a sa propre interface, son design et ses règles. On les développe au fur et à mesure du scénario, codés en React (ou embarqués en iframe, voir l'étape 7).
+- Leur issue n'est **pas forcément réussite ou échec** : un code à saisir, un ordinateur simulé qui répond selon ce que tape le joueur, un jeu de casino avec du hasard…
+- Les règles et les secrets restent sur le serveur. Le téléphone n'envoie que les actions du joueur et ne reçoit que ce qu'il a le droit de voir. L'état de chaque partie est conservé par joueur.
+- La MJ **débloque/verrouille** les mini-jeux depuis sa console et suit les parties en temps réel (chaque action du joueur, résumée par le jeu).
 
 ### 3. Prise de notes libre
 
@@ -166,7 +168,7 @@ Règles :
 2. **Temps réel de base** — rooms, join/reconnexion, bouton MJ → message affiché chez le joueur.
 3. **IA qui parle** — `ai:speak`, écran d'initialisation audio, bibliothèque de répliques côté MJ.
 4. **Notes** — Dexie, éditeur simple, hors ligne.
-5. **Mini-jeux simples** — codes et quiz, déverrouillage par la MJ, remontée des résultats.
+5. **Mini-jeux simples** — socle des mini-jeux sur mesure et premier jeu (code à saisir), déverrouillage par la MJ, suivi des parties.
 6. **Notifications push** — abonnements, VAPID, envoi depuis la console MJ.
 7. **Intégration Godot** — un mini-jeu exemple dans une iframe avec `postMessage`.
 8. **Polish SF** — animations, sons, voix serveur (Piper).

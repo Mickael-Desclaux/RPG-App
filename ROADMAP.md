@@ -45,12 +45,11 @@ Dexie, éditeur simple, hors ligne.
 
 ## 5. Mini-jeux simples
 
-Codes et quiz, déverrouillage par la MJ, remontée des résultats.
+Socle des mini-jeux sur mesure (interface, design et règles propres à chaque jeu), déverrouillage par la MJ, suivi des parties.
 
 - [#20](https://github.com/Mickael-Desclaux/RPG-App/issues/20) Modèle de mini-jeux + verrouillage par la MJ (dépend de [#9](https://github.com/Mickael-Desclaux/RPG-App/issues/9), [#13](https://github.com/Mickael-Desclaux/RPG-App/issues/13))
-- [#21](https://github.com/Mickael-Desclaux/RPG-App/issues/21) Mini-jeu « code à saisir » (dépend de [#20](https://github.com/Mickael-Desclaux/RPG-App/issues/20))
-- [#22](https://github.com/Mickael-Desclaux/RPG-App/issues/22) Mini-jeu quiz (dépend de [#20](https://github.com/Mickael-Desclaux/RPG-App/issues/20))
-- [#23](https://github.com/Mickael-Desclaux/RPG-App/issues/23) Console MJ : panneau mini-jeux et résultats temps réel (dépend de [#21](https://github.com/Mickael-Desclaux/RPG-App/issues/21), [#22](https://github.com/Mickael-Desclaux/RPG-App/issues/22))
+- [#21](https://github.com/Mickael-Desclaux/RPG-App/issues/21) Socle des mini-jeux sur mesure + Porte de la soute (dépend de [#20](https://github.com/Mickael-Desclaux/RPG-App/issues/20))
+- [#23](https://github.com/Mickael-Desclaux/RPG-App/issues/23) Console MJ : panneau mini-jeux et parties en temps réel (dépend de [#21](https://github.com/Mickael-Desclaux/RPG-App/issues/21))
 
 ## 6. Notifications push
 
@@ -64,7 +63,7 @@ Abonnements, VAPID, envoi depuis la console MJ.
 
 Un mini-jeu exemple dans une iframe avec `postMessage`.
 
-- [#27](https://github.com/Mickael-Desclaux/RPG-App/issues/27) Hôte iframe + protocole `postMessage` typé (dépend de [#20](https://github.com/Mickael-Desclaux/RPG-App/issues/20))
+- [#27](https://github.com/Mickael-Desclaux/RPG-App/issues/27) Hôte iframe + protocole `postMessage` typé (dépend de [#21](https://github.com/Mickael-Desclaux/RPG-App/issues/21))
 - [#28](https://github.com/Mickael-Desclaux/RPG-App/issues/28) Mini-jeu Godot exemple (export web léger) (dépend de [#27](https://github.com/Mickael-Desclaux/RPG-App/issues/27))
 
 ## 8. Polish SF

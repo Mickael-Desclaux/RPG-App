@@ -36,11 +36,11 @@ describe("unlockedMinigames", () => {
   it("suit le dernier unlock ou lock qui vise le joueur", () => {
     const state = session([
       minigame("unlock", "all"),
-      minigame("unlock", "all", "quiz"),
+      minigame("unlock", "all", "radar"),
       minigame("lock", { playerIds: [hicks] }),
     ]);
-    expect(unlockedMinigames(state, player(ripley))).toEqual(["porte-soute", "quiz"]);
-    expect(unlockedMinigames(state, player(hicks))).toEqual(["quiz"]);
+    expect(unlockedMinigames(state, player(ripley))).toEqual(["porte-soute", "radar"]);
+    expect(unlockedMinigames(state, player(hicks))).toEqual(["radar"]);
   });
 
   it("ignore ce qui vise d'autres joueurs", () => {

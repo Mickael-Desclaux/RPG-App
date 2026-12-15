@@ -1,4 +1,13 @@
 import { z } from "zod";
+import type { GameScreen } from "./games/index.ts";
+
+export {
+  type GameInput,
+  type GameKey,
+  type GameScreen,
+  type GameView,
+  games,
+} from "./games/index.ts";
 
 export const PlayerId = z.uuid().brand<"PlayerId">();
 export type PlayerId = z.infer<typeof PlayerId>;
@@ -15,25 +24,6 @@ export const ContentId = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 
 export const MinigameId = ContentId.brand<"MinigameId">();
 export type MinigameId = z.infer<typeof MinigameId>;
-
-const contentText = z.string().trim().min(1);
-const minigame = { id: MinigameId, title: contentText };
-const question = z
-  .strictObject({
-    prompt: contentText,
-    choices: z.array(contentText).min(2),
-    correctIndex: z.int().nonnegative(),
-  })
-  .refine((value) => value.correctIndex < value.choices.length, {
-    path: ["correctIndex"],
-    message: "La réponse doit désigner un choix de la question.",
-  });
-
-export const Minigame = z.discriminatedUnion("type", [
-  z.strictObject({ ...minigame, type: z.literal("code"), prompt: contentText, code: contentText }),
-  z.strictObject({ ...minigame, type: z.literal("quiz"), questions: z.array(question).min(1) }),
-]);
-export type Minigame = z.infer<typeof Minigame>;
 
 export const LineId = ContentId.brand<"LineId">();
 export type LineId = z.infer<typeof LineId>;
@@ -74,6 +64,8 @@ export type Scenario = { id: string; title: string; scenes: Scene[] };
 export type LinesLibrary = { scenarios: Scenario[] };
 
 export type MinigameToggle = { minigameId: MinigameId };
+export type UnlockedMinigame = { id: MinigameId; title: string } & GameScreen;
+export type PlayReply = { view: GameScreen["view"] } | { rejected: true };
 
 const at = z.iso.datetime();
 const messageId = z
@@ -112,13 +104,20 @@ export const JournalEntry = z.discriminatedUnion("kind", [
     minigameId: MinigameId,
     action: z.enum(["unlock", "lock"]),
   }),
+  z.strictObject({
+    kind: z.literal("minigame-play"),
+    at,
+    playerId: PlayerId,
+    minigameId: MinigameId,
+    summary: z.string().min(1),
+  }),
 ]);
 export type JournalEntry = z.infer<typeof JournalEntry>;
 
 export type ServerToClientEvents = {
   "ai:speak": (payload: AiSpeak) => void;
   notify: (payload: Notify) => void;
-  "minigame:unlock": (payload: MinigameToggle & { title: string }) => void;
+  "minigame:unlock": (payload: MinigameToggle & { title: string } & GameScreen) => void;
   "minigame:lock": (payload: MinigameToggle) => void;
   "join:rejected": (payload: JoinRejected) => void;
   "session:state": (payload: PlayerSessionState) => void;
@@ -127,8 +126,7 @@ export type ServerToClientEvents = {
 export type PlayerSessionState = {
   sessionCode: SessionCode;
   player: { id: PlayerId; name: string };
-  unlockedMinigames: MinigameId[];
-  minigameTitles: Partial<Record<MinigameId, string>>;
+  minigames: UnlockedMinigame[];
   recentLines: AiSpeak[];
 };
 
@@ -140,12 +138,7 @@ export const clientEventSchemas = {
     playerId: PlayerId,
     name: PlayerName,
   }),
-  "minigame:result": z.strictObject({
-    minigameId: MinigameId,
-    success: z.boolean(),
-    attempts: z.int().min(1),
-    payload: z.unknown().optional(),
-  }),
+  "minigame:play": z.strictObject({ minigameId: MinigameId, input: z.unknown() }),
   "gm:speak": z.union([
     z.strictObject({ target: Target, text: SpeakText }),
     z.strictObject({ target: Target, lineId: LineId }),
@@ -170,7 +163,10 @@ export type ClientEvent = keyof typeof clientEventSchemas;
 export type ClientPayload<E extends ClientEvent> = z.output<(typeof clientEventSchemas)[E]>;
 
 export type ClientToServerEvents = {
-  [E in ClientEvent]: (payload: z.input<(typeof clientEventSchemas)[E]>) => void;
+  [E in ClientEvent]: (
+    payload: z.input<(typeof clientEventSchemas)[E]>,
+    ...reply: E extends "minigame:play" ? [callback: (reply: PlayReply) => void] : []
+  ) => void;
 };
 
 export function parseClientPayload<E extends ClientEvent>(

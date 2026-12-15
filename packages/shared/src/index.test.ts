@@ -5,16 +5,16 @@ const playerId = "3f2b8c1e-4a5d-4e6f-8a7b-9c0d1e2f3a4b";
 
 const valid: Record<ClientEvent, unknown[]> = {
   "player:join": [{ sessionCode: "AB12CD", playerId, name: "Ripley" }],
-  "minigame:result": [
-    { minigameId: "porte-soute", success: true, attempts: 3 },
-    { minigameId: "porte-soute", success: false, attempts: 1, payload: { code: "1234" } },
+  "minigame:play": [
+    { minigameId: "porte-soute", input: { guess: "0371" } },
+    { minigameId: "casino", input: 42 },
   ],
   "gm:speak": [
     { target: "all", text: "Alerte coque." },
     { target: { playerIds: [playerId] }, lineId: "intro-1" },
   ],
   "gm:notify": [{ target: "all", title: "Oxygène", body: "Niveau critique.", level: "alert" }],
-  "gm:minigame": [{ target: { playerIds: [playerId] }, minigameId: "quiz", action: "unlock" }],
+  "gm:minigame": [{ target: { playerIds: [playerId] }, minigameId: "radar", action: "unlock" }],
   "gm:session:create": [{}],
   "gm:session:open": [{ sessionCode: "AB12CD" }],
 };
@@ -27,11 +27,10 @@ const invalid: Record<ClientEvent, [string, unknown][]> = {
     ["playerId qui n'est pas un UUID", { sessionCode: "AB12CD", playerId: "42", name: "Ripley" }],
     ["champ inconnu", { sessionCode: "AB12CD", playerId, name: "Ripley", admin: true }],
   ],
-  "minigame:result": [
-    ["zéro tentative", { minigameId: "quiz", success: true, attempts: 0 }],
-    ["tentatives non entières", { minigameId: "quiz", success: true, attempts: 1.5 }],
-    ["success en texte", { minigameId: "quiz", success: "oui", attempts: 1 }],
-    ["identifiant avec espace", { minigameId: "porte soute", success: true, attempts: 1 }],
+  "minigame:play": [
+    ["sans identifiant", { input: { guess: "0371" } }],
+    ["identifiant avec espace", { minigameId: "porte soute", input: { guess: "0371" } }],
+    ["champ inconnu", { minigameId: "porte", input: {}, view: { unlocked: true } }],
   ],
   "gm:speak": [
     ["text et lineId à la fois", { target: "all", text: "Salut", lineId: "intro-1" }],
@@ -43,7 +42,7 @@ const invalid: Record<ClientEvent, [string, unknown][]> = {
     ["niveau inconnu", { target: "all", title: "T", body: "B", level: "critical" }],
     ["titre trop long", { target: "all", title: "x".repeat(81), body: "B", level: "info" }],
   ],
-  "gm:minigame": [["action inconnue", { target: "all", minigameId: "quiz", action: "reset" }]],
+  "gm:minigame": [["action inconnue", { target: "all", minigameId: "radar", action: "reset" }]],
   "gm:session:create": [["champ inconnu", { code: "AB12CD" }]],
   "gm:session:open": [
     ["sans code", {}],

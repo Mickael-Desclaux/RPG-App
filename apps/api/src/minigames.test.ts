@@ -8,26 +8,32 @@ let dir: string;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "rpg-games-"));
 });
-const code = { id: "porte", type: "code", title: "Porte", prompt: "Code ?", code: "0001" };
+const porte = {
+  id: "porte",
+  title: "Porte",
+  game: "keypad",
+  config: { prompt: "Code ?", code: "0001" },
+};
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 it("refuse un identifiant en double", () => {
-  writeFileSync(join(dir, "a.json"), JSON.stringify(code));
-  writeFileSync(join(dir, "b.json"), JSON.stringify(code));
+  writeFileSync(join(dir, "a.json"), JSON.stringify(porte));
+  writeFileSync(join(dir, "b.json"), JSON.stringify(porte));
   expect(() => loadMinigames(dir)).toThrow(/b.json.*porte/);
+});
+
+it("désigne le champ de configuration à corriger", () => {
+  writeFileSync(join(dir, "mission.json"), JSON.stringify({ ...porte, config: { prompt: "?" } }));
+  expect(() => loadMinigames(dir)).toThrow(/mission.json : config\.code/);
 });
 
 it.each([
   "{",
-  JSON.stringify({ ...code, code: " " }),
-  JSON.stringify({ ...code, type: "jeu" }),
-  JSON.stringify({
-    id: "quiz",
-    title: "Quiz",
-    type: "quiz",
-    questions: [{ prompt: "1 + 1 ?", choices: ["1", "2"], correctIndex: 2 }],
-  }),
+  JSON.stringify({ ...porte, game: "jeu" }),
+  JSON.stringify({ ...porte, config: { prompt: "Code ?", code: " " } }),
+  JSON.stringify({ ...porte, config: undefined }),
+  JSON.stringify({ ...porte, code: "0001" }),
 ])("signale le fichier invalide pour %s", (source) => {
   writeFileSync(join(dir, "mission.json"), source);
   expect(() => loadMinigames(dir)).toThrow(/mission.json/);
