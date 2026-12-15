@@ -1,11 +1,28 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Minigame, type MinigameId } from "@rpg/shared";
+import { type GameKey, MinigameId } from "@rpg/shared";
+import { z } from "zod";
+import type { GameInstance } from "./games/define";
+import { serverGames } from "./games/index";
+
+export type Minigame = {
+  [K in GameKey]: { id: MinigameId; title: string } & GameInstance<K>;
+}[GameKey];
 
 export const MINIGAMES = Symbol("Minigames");
 export type MinigameRegistry = ReadonlyMap<MinigameId, Minigame>;
 
 export class MinigamesFileError extends Error {}
+
+const Envelope = z.strictObject({
+  id: MinigameId,
+  title: z.string().trim().min(1),
+  game: z.literal(Object.keys(serverGames) as GameKey[]),
+  config: z.unknown(),
+});
+
+const describe = (error: z.ZodError, prefix = "") =>
+  error.issues.map(({ path, message }) => `${[prefix, ...path].join(".")}: ${message}`).join(", ");
 
 export function loadMinigames(dir: string): MinigameRegistry {
   let files: string[];
@@ -17,7 +34,7 @@ export function loadMinigames(dir: string): MinigameRegistry {
     throw new MinigamesFileError(`Dossier de mini-jeux illisible : ${dir}`);
   }
 
-  const games = new Map<MinigameId, Minigame>();
+  const minigames = new Map<MinigameId, Minigame>();
   for (const file of files) {
     const path = join(dir, file);
     let json: unknown;
@@ -27,18 +44,17 @@ export function loadMinigames(dir: string): MinigameRegistry {
       throw new MinigamesFileError(`Fichier de mini-jeu illisible ou JSON invalide : ${path}`);
     }
 
-    const parsed = Minigame.safeParse(json);
-    if (!parsed.success) {
-      const fields = parsed.error.issues.map(
-        ({ path, message }) => `${path.join(".")}: ${message}`,
-      );
-      throw new MinigamesFileError(`${path} : ${fields.join(", ")}`);
+    const envelope = Envelope.safeParse(json);
+    if (!envelope.success) throw new MinigamesFileError(`${path} : ${describe(envelope.error)}`);
+    const { id, title, game, config } = envelope.data;
+    const loaded = serverGames[game].load(config);
+    if (!loaded.success) {
+      throw new MinigamesFileError(`${path} : ${describe(loaded.error, "config")}`);
     }
-    const game = parsed.data;
-    if (games.has(game.id)) {
-      throw new MinigamesFileError(`${path} : identifiant de mini-jeu en double « ${game.id} »`);
+    if (minigames.has(id)) {
+      throw new MinigamesFileError(`${path} : identifiant de mini-jeu en double « ${id} »`);
     }
-    games.set(game.id, game);
+    minigames.set(id, { id, title, ...loaded.data });
   }
-  return games;
+  return minigames;
 }

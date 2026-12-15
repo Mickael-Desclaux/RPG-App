@@ -1,9 +1,9 @@
-import { PlayerName, SessionCode } from "@rpg/shared";
+import { type GameInput, type GameKey, type GameView, PlayerName, SessionCode } from "@rpg/shared";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { AiPanel } from "./AiPanel";
 import { Alerts } from "./Alerts";
 import { speak, unlockAudio, useAudioState } from "./audio";
-import { CodeGame } from "./CodeGame";
+import { type GameComponent, gameComponents } from "./games/index";
 import { Notes } from "./Notes";
 import { type Link, type Seat, usePlayerSession } from "./usePlayerSession";
 
@@ -16,8 +16,7 @@ const linkBanners: Record<Exclude<Link, "connected">, string> = {
 };
 
 export function App() {
-  const { phase, link, alerts, transmissions, join, leave, dismiss, submitCode } =
-    usePlayerSession();
+  const { phase, link, alerts, transmissions, join, leave, dismiss, play } = usePlayerSession();
   const audio = useAudioState();
   const [tab, setTab] = useState<Tab>("terminal");
   const welcomed = useRef(false);
@@ -64,27 +63,17 @@ export function App() {
             </button>
             <section aria-live="polite" aria-labelledby="minigames-title">
               <h2 id="minigames-title">Mini-jeux débloqués</h2>
-              {phase.state.unlockedMinigames.length > 0 ? (
+              {phase.state.minigames.length > 0 ? (
                 <ul>
-                  {phase.state.unlockedMinigames.map((id) => {
-                    const title = phase.state.minigameTitles[id] ?? id;
-                    const prompt = phase.state.codePrompts[id];
-                    return (
-                      <li key={id}>
-                        {typeof prompt === "string" ? (
-                          <CodeGame
-                            title={title}
-                            prompt={prompt}
-                            result={phase.state.codeResults[id]}
-                            connected={link === "connected"}
-                            submit={(guess) => submitCode(id, guess)}
-                          />
-                        ) : (
-                          title
-                        )}
-                      </li>
-                    );
-                  })}
+                  {phase.state.minigames.map((minigame) => (
+                    <li key={minigame.id}>
+                      <Minigame
+                        minigame={minigame}
+                        connected={link === "connected"}
+                        play={(input) => play(minigame.id, input)}
+                      />
+                    </li>
+                  ))}
                 </ul>
               ) : (
                 <p>Aucun mini-jeu débloqué.</p>
@@ -115,6 +104,19 @@ export function App() {
       </div>
     </>
   );
+}
+
+function Minigame<K extends GameKey>({
+  minigame,
+  connected,
+  play,
+}: Readonly<{
+  minigame: { title: string; game: K; view: GameView<K> };
+  connected: boolean;
+  play: (input: GameInput<K>) => Promise<void>;
+}>) {
+  const Game: GameComponent<K> = gameComponents[minigame.game];
+  return <Game title={minigame.title} view={minigame.view} connected={connected} play={play} />;
 }
 
 function InitScreen() {

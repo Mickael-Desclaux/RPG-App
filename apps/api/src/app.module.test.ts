@@ -114,7 +114,10 @@ describe("sessions au démarrage", () => {
     const fronts = { player: join(dataDir, "player"), gm: join(dataDir, "gm") };
     const app = await createApp({ ...config, dataDir }, fronts);
     try {
-      expect(app.get(SessionStore).get(SessionCode.parse("AB12CD"))).toEqual(session);
+      expect(app.get(SessionStore).get(SessionCode.parse("AB12CD"))).toEqual({
+        ...session,
+        games: {},
+      });
     } finally {
       await app.close();
       rmSync(dataDir, { recursive: true, force: true });
