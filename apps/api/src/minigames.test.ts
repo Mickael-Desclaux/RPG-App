@@ -18,17 +18,10 @@ it("refuse un identifiant en double", () => {
   expect(() => loadMinigames(dir)).toThrow(/b.json.*porte/);
 });
 
-it.each([
-  "{",
-  JSON.stringify({ ...code, code: " " }),
-  JSON.stringify({ ...code, type: "jeu" }),
-  JSON.stringify({
-    id: "quiz",
-    title: "Quiz",
-    type: "quiz",
-    questions: [{ prompt: "1 + 1 ?", choices: ["1", "2"], correctIndex: 2 }],
-  }),
-])("signale le fichier invalide pour %s", (source) => {
-  writeFileSync(join(dir, "mission.json"), source);
-  expect(() => loadMinigames(dir)).toThrow(/mission.json/);
-});
+it.each(["{", JSON.stringify({ ...code, code: " " }), JSON.stringify({ ...code, type: "jeu" })])(
+  "signale le fichier invalide pour %s",
+  (source) => {
+    writeFileSync(join(dir, "mission.json"), source);
+    expect(() => loadMinigames(dir)).toThrow(/mission.json/);
+  },
+);

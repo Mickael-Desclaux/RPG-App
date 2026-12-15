@@ -18,20 +18,8 @@ export type MinigameId = z.infer<typeof MinigameId>;
 
 const contentText = z.string().trim().min(1);
 const minigame = { id: MinigameId, title: contentText };
-const question = z
-  .strictObject({
-    prompt: contentText,
-    choices: z.array(contentText).min(2),
-    correctIndex: z.int().nonnegative(),
-  })
-  .refine((value) => value.correctIndex < value.choices.length, {
-    path: ["correctIndex"],
-    message: "La réponse doit désigner un choix de la question.",
-  });
-
 export const Minigame = z.discriminatedUnion("type", [
   z.strictObject({ ...minigame, type: z.literal("code"), prompt: contentText, code: contentText }),
-  z.strictObject({ ...minigame, type: z.literal("quiz"), questions: z.array(question).min(1) }),
 ]);
 export type Minigame = z.infer<typeof Minigame>;
 

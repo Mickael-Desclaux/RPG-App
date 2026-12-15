@@ -12,7 +12,7 @@ const valid: Record<ClientEvent, unknown[]> = {
     { target: { playerIds: [playerId] }, lineId: "intro-1" },
   ],
   "gm:notify": [{ target: "all", title: "Oxygène", body: "Niveau critique.", level: "alert" }],
-  "gm:minigame": [{ target: { playerIds: [playerId] }, minigameId: "quiz", action: "unlock" }],
+  "gm:minigame": [{ target: { playerIds: [playerId] }, minigameId: "radar", action: "unlock" }],
   "gm:session:create": [{}],
   "gm:session:open": [{ sessionCode: "AB12CD" }],
 };
@@ -40,7 +40,7 @@ const invalid: Record<ClientEvent, [string, unknown][]> = {
     ["niveau inconnu", { target: "all", title: "T", body: "B", level: "critical" }],
     ["titre trop long", { target: "all", title: "x".repeat(81), body: "B", level: "info" }],
   ],
-  "gm:minigame": [["action inconnue", { target: "all", minigameId: "quiz", action: "reset" }]],
+  "gm:minigame": [["action inconnue", { target: "all", minigameId: "radar", action: "reset" }]],
   "gm:session:create": [["champ inconnu", { code: "AB12CD" }]],
   "gm:session:open": [
     ["sans code", {}],

@@ -224,7 +224,7 @@ describe("sessions et présence", () => {
         players: [{ id: ripley, name: "Ripley", joinedAt: at }],
         journal: [
           { kind: "minigame", at, target: "all", minigameId: "porte-soute", action: "unlock" },
-          { kind: "minigame", at, target: toHicks, minigameId: "quiz", action: "unlock" },
+          { kind: "minigame", at, target: toHicks, minigameId: "radar", action: "unlock" },
           {
             kind: "speak",
             id: "m1",
@@ -251,7 +251,7 @@ describe("sessions et présence", () => {
       recentLines: [{ id: "m1", text: "Bienvenue à bord." }],
     });
     expect(await stateOf(hicks, "Hicks")).toEqual({
-      unlockedMinigames: ["porte-soute", "quiz"],
+      unlockedMinigames: ["porte-soute", "radar"],
       recentLines: [
         { id: "m1", text: "Bienvenue à bord." },
         { id: "m2", text: "Hicks, au rapport." },
