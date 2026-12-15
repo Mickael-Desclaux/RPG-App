@@ -6,6 +6,7 @@ import {
   type JournalEntry,
   type LinesLibrary,
   NotifyLevel,
+  type PlayerId,
   type PlayerPresence,
   type ServerToGmEvents,
   type SessionSnapshot,
@@ -316,11 +317,13 @@ function AiPanel({
 
 const timeFormat = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium" });
 
-function describeTarget(target: Target, players: PlayerPresence[]) {
-  if (target === "all") return "tous";
-  return target.playerIds
-    .map((id) => players.find((player) => player.id === id)?.name ?? "joueur inconnu")
-    .join(", ");
+const playerName = (id: PlayerId, players: PlayerPresence[]) =>
+  players.find((player) => player.id === id)?.name ?? "joueur inconnu";
+
+function describeRoute(entry: JournalEntry, players: PlayerPresence[]) {
+  if (entry.kind === "minigame-play") return `← ${playerName(entry.playerId, players)}`;
+  if (entry.target === "all") return "→ tous";
+  return `→ ${entry.target.playerIds.map((id) => playerName(id, players)).join(", ")}`;
 }
 
 function describeEntry(entry: JournalEntry) {
@@ -331,11 +334,21 @@ function describeEntry(entry: JournalEntry) {
       return `Réplique${entry.lineId ? ` ${entry.lineId}` : ""} : ${entry.text}`;
     case "minigame":
       return `Mini-jeu ${entry.minigameId} ${entry.action === "unlock" ? "débloqué" : "verrouillé"}`;
+    case "minigame-play":
+      return `Mini-jeu ${entry.minigameId} : ${entry.summary}`;
   }
 }
 
-const entryKey = (entry: JournalEntry) =>
-  entry.kind === "minigame" ? `${entry.at}-${entry.minigameId}-${entry.action}` : entry.id;
+function entryKey(entry: JournalEntry) {
+  switch (entry.kind) {
+    case "minigame":
+      return `${entry.at}-${entry.minigameId}-${entry.action}`;
+    case "minigame-play":
+      return `${entry.at}-${entry.playerId}-${entry.minigameId}`;
+    default:
+      return entry.id;
+  }
+}
 
 function Journal({
   journal,
@@ -351,8 +364,8 @@ function Journal({
           {journal
             .map((entry) => (
               <li key={entryKey(entry)}>
-                <time dateTime={entry.at}>{timeFormat.format(new Date(entry.at))}</time> →{" "}
-                {describeTarget(entry.target, players)} : {describeEntry(entry)}
+                <time dateTime={entry.at}>{timeFormat.format(new Date(entry.at))}</time>{" "}
+                {describeRoute(entry, players)} : {describeEntry(entry)}
               </li>
             ))
             .reverse()}

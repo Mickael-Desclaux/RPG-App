@@ -104,6 +104,13 @@ export const JournalEntry = z.discriminatedUnion("kind", [
     minigameId: MinigameId,
     action: z.enum(["unlock", "lock"]),
   }),
+  z.strictObject({
+    kind: z.literal("minigame-play"),
+    at,
+    playerId: PlayerId,
+    minigameId: MinigameId,
+    summary: z.string().min(1),
+  }),
 ]);
 export type JournalEntry = z.infer<typeof JournalEntry>;
 

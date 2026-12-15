@@ -371,6 +371,28 @@ describe("actions MJ → joueurs", () => {
     expect((await rejoin(await player(second.url), code)).minigames).toEqual([porte(2, true)]);
   });
 
+  it("inscrit au journal MJ chaque partie acceptée, sans les refus", async () => {
+    const { mj, ripley: r } = await table();
+    const target = { playerIds: [ripley] };
+    const opened = journaled(mj, 1);
+    mj.emit("gm:minigame", { target, minigameId: "porte-soute", action: "unlock" });
+    await opened;
+    await play(r.tab, { guess: 123 });
+    const logged = journaled(mj, 3);
+    await play(r.tab, { guess: "123" });
+    await play(r.tab, { guess: "0123" });
+    const plays = (await logged).journal.slice(1);
+    expect(plays).toEqual(
+      ["Code « 123 » refusé (essai 1)", "Code « 0123 » accepté (essai 2)"].map((summary) => ({
+        kind: "minigame-play",
+        at: expect.any(String),
+        playerId: ripley,
+        minigameId: "porte-soute",
+        summary,
+      })),
+    );
+  });
+
   it("débloque pour tous avec la progression propre à chaque joueur", async () => {
     const { mj, ripley: r, hicks: h } = await table();
     const unlocked = (tab: PlayerClient) =>

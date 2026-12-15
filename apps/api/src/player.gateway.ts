@@ -20,7 +20,14 @@ import { GmGateway } from "./gm.gateway";
 import { MINIGAMES, type MinigameRegistry } from "./minigames";
 import { Presence } from "./presence";
 import { playerRoom } from "./rooms";
-import { joinPlayer, recentLines, type SessionState, saveGame, unlockedMinigames } from "./session";
+import {
+  joinPlayer,
+  recentLines,
+  record,
+  type SessionState,
+  saveGame,
+  unlockedMinigames,
+} from "./session";
 import { SessionStore } from "./session-store";
 
 type Seat = { code: SessionCode; playerId: PlayerId };
@@ -92,7 +99,12 @@ export class PlayerGateway implements OnGatewayDisconnect<PlayerSocket> {
     }
     const played = minigame.play(state.games[seat.playerId]?.[minigameId], input, Math.random);
     if (!played) return { rejected: true };
-    this.store.save(saveGame(state, seat.playerId, minigameId, played.state));
+    const { playerId } = seat;
+    const at = new Date().toISOString();
+    const saved = saveGame(state, playerId, minigameId, played.state);
+    const { summary } = played;
+    this.store.save(record(saved, { kind: "minigame-play", at, playerId, minigameId, summary }));
+    this.gm.publish(seat.code);
     return { view: played.view };
   }
 
