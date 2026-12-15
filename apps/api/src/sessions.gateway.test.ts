@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { createHash, createPublicKey, publicEncrypt } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -203,6 +204,9 @@ describe("sessions et présence", () => {
       player: { id: ripley, name: "Ripley" },
       unlockedMinigames: [],
       minigameTitles: {},
+      codePublicKey: expect.any(String),
+      codePrompts: {},
+      codeResults: {},
       recentLines: [],
     });
   });
@@ -297,7 +301,11 @@ describe("actions MJ → joueurs", () => {
     const opened = new Promise((done) => r.tab.once("minigame:unlock", done));
     mj.emit("gm:minigame", { ...game, minigameId: "inconnu", action: "unlock" });
     mj.emit("gm:minigame", { ...game, action: "unlock" });
-    expect(await opened).toEqual({ minigameId: game.minigameId, title: "Porte de la soute" });
+    expect(await opened).toEqual({
+      minigameId: game.minigameId,
+      title: "Porte de la soute",
+      codePrompt: "Code ?",
+    });
 
     const joined = (tab: PlayerClient, playerId: string, name: string) => {
       const state = new Promise<PlayerSessionState>((done) => tab.once("session:state", done));
@@ -311,6 +319,7 @@ describe("actions MJ → joueurs", () => {
     expect(await joined(back, ripley, "Ripley")).toMatchObject({
       unlockedMinigames: ["porte-soute"],
       minigameTitles: { "porte-soute": "Porte de la soute" },
+      codePrompts: { "porte-soute": "Code ?" },
     });
 
     const locked = new Promise((done) => back.once("minigame:lock", done));
@@ -327,6 +336,47 @@ describe("actions MJ → joueurs", () => {
     );
     back.disconnect();
     expect((await joined(await player(url), ripley, "Ripley")).unlockedMinigames).toEqual([]);
+  });
+
+  it("vérifie la saisie chiffrée et compte les tentatives du joueur autorisé", async () => {
+    const { mj, url, code, ripley: r, hicks: h } = await table();
+    const id = "porte-soute";
+    const joined = new Promise<PlayerSessionState>((done) => r.tab.once("session:state", done));
+    r.tab.emit("player:join", { sessionCode: code, playerId: ripley, name: "Ripley" });
+    const state = await joined;
+    const key = createPublicKey({
+      key: Buffer.from(state.codePublicKey, "base64"),
+      type: "spki",
+      format: "der",
+    });
+    const submit = (tab: PlayerClient, guess: string) => {
+      const digest = createHash("sha256").update(guess).digest();
+      const encryptedGuess = publicEncrypt({ key, oaepHash: "sha256" }, digest).toString("base64");
+      return tab.timeout(2000).emitWithAck("minigame:result", { minigameId: id, encryptedGuess });
+    };
+    expect(await submit(r.tab, "0123")).toEqual({ rejected: true });
+    const target = { playerIds: [ripley] };
+    const opened = new Promise((done) => r.tab.once("minigame:unlock", done));
+    mj.emit("gm:minigame", { target, minigameId: id, action: "unlock" });
+    await opened;
+    expect(await submit(await player(url), "0123")).toEqual({ rejected: true });
+    expect(await submit(h.tab, "0123")).toEqual({ rejected: true });
+    expect(
+      await r.tab.timeout(2000).emitWithAck("minigame:result", {
+        minigameId: id,
+        encryptedGuess: Buffer.alloc(256).toString("base64"),
+      }),
+    ).toEqual({ rejected: true });
+    expect(await submit(r.tab, "123")).toEqual({ success: false, attempts: 1 });
+    expect(await submit(r.tab, "0123")).toEqual({ success: true, attempts: 2 });
+    const back = await player(url);
+    const restored = new Promise<PlayerSessionState>((done) => back.once("session:state", done));
+    back.emit("player:join", { sessionCode: code, playerId: ripley, name: "Ripley" });
+    expect((await restored).codeResults).toEqual({ [id]: { success: true, attempts: 2 } });
+    const locked = new Promise((done) => r.tab.once("minigame:lock", done));
+    mj.emit("gm:minigame", { target, minigameId: id, action: "lock" });
+    await locked;
+    expect(await submit(r.tab, "0123")).toEqual({ rejected: true });
   });
 
   it("n'envoie qu'au joueur ciblé, puis à tous", async () => {

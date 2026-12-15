@@ -73,6 +73,9 @@ export type Scene = { title: string; lines: Line[] };
 export type Scenario = { id: string; title: string; scenes: Scene[] };
 export type LinesLibrary = { scenarios: Scenario[] };
 
+export type CodeResult = { success: boolean; attempts: number };
+export type CodeReply = CodeResult | { rejected: true };
+
 export type MinigameToggle = { minigameId: MinigameId };
 
 const at = z.iso.datetime();
@@ -118,7 +121,7 @@ export type JournalEntry = z.infer<typeof JournalEntry>;
 export type ServerToClientEvents = {
   "ai:speak": (payload: AiSpeak) => void;
   notify: (payload: Notify) => void;
-  "minigame:unlock": (payload: MinigameToggle & { title: string }) => void;
+  "minigame:unlock": (payload: MinigameToggle & { title: string; codePrompt?: string }) => void;
   "minigame:lock": (payload: MinigameToggle) => void;
   "join:rejected": (payload: JoinRejected) => void;
   "session:state": (payload: PlayerSessionState) => void;
@@ -129,6 +132,9 @@ export type PlayerSessionState = {
   player: { id: PlayerId; name: string };
   unlockedMinigames: MinigameId[];
   minigameTitles: Partial<Record<MinigameId, string>>;
+  codePublicKey: string;
+  codePrompts: Partial<Record<MinigameId, string>>;
+  codeResults: Partial<Record<MinigameId, CodeResult>>;
   recentLines: AiSpeak[];
 };
 
@@ -142,9 +148,7 @@ export const clientEventSchemas = {
   }),
   "minigame:result": z.strictObject({
     minigameId: MinigameId,
-    success: z.boolean(),
-    attempts: z.int().min(1),
-    payload: z.unknown().optional(),
+    encryptedGuess: z.string().regex(/^[A-Za-z0-9+/]{342}==$/),
   }),
   "gm:speak": z.union([
     z.strictObject({ target: Target, text: SpeakText }),
@@ -170,7 +174,10 @@ export type ClientEvent = keyof typeof clientEventSchemas;
 export type ClientPayload<E extends ClientEvent> = z.output<(typeof clientEventSchemas)[E]>;
 
 export type ClientToServerEvents = {
-  [E in ClientEvent]: (payload: z.input<(typeof clientEventSchemas)[E]>) => void;
+  [E in ClientEvent]: (
+    payload: z.input<(typeof clientEventSchemas)[E]>,
+    ...reply: E extends "minigame:result" ? [callback: (result: CodeReply) => void] : []
+  ) => void;
 };
 
 export function parseClientPayload<E extends ClientEvent>(

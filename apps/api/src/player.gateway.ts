@@ -1,3 +1,4 @@
+import { createHash, generateKeyPairSync, privateDecrypt, timingSafeEqual } from "node:crypto";
 import { Inject } from "@nestjs/common";
 import {
   ConnectedSocket,
@@ -7,6 +8,9 @@ import {
   WebSocketGateway,
 } from "@nestjs/websockets";
 import {
+  type CodeReply,
+  type CodeResult,
+  type MinigameId,
   type PlayerId,
   type PlayerToServerEvents,
   parseClientPayload,
@@ -31,12 +35,15 @@ type PlayerSocket = Socket<
 >;
 
 const RECENT_LINES = 10;
+const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const codePublicKey = publicKey.export({ type: "spki", format: "der" }).toString("base64");
 
 function playerState(
   state: SessionState,
   playerId: PlayerId,
   name: string,
   registry: MinigameRegistry,
+  codeResults: Partial<Record<MinigameId, CodeResult>>,
 ) {
   const ids = unlockedMinigames(state, playerId);
   return {
@@ -44,12 +51,22 @@ function playerState(
     player: { id: playerId, name },
     unlockedMinigames: ids,
     minigameTitles: Object.fromEntries(ids.map((id) => [id, registry.get(id)?.title ?? id])),
+    codePublicKey,
+    codeResults,
+    codePrompts: Object.fromEntries(
+      ids.flatMap((id) => {
+        const game = registry.get(id);
+        return game?.type === "code" ? [[id, game.prompt]] : [];
+      }),
+    ),
     recentLines: recentLines(state, playerId, RECENT_LINES).map(({ id, text }) => ({ id, text })),
   };
 }
 
 @WebSocketGateway({ serveClient: false })
 export class PlayerGateway implements OnGatewayDisconnect<PlayerSocket> {
+  private readonly results = new Map<string, Partial<Record<MinigameId, CodeResult>>>();
+
   constructor(
     private readonly store: SessionStore,
     private readonly presence: Presence,
@@ -71,8 +88,56 @@ export class PlayerGateway implements OnGatewayDisconnect<PlayerSocket> {
     socket.data.seat = { code, playerId };
     socket.join([code, playerRoom(code, playerId)]);
     this.presence.connect(code, playerId, socket.id);
-    socket.emit("session:state", playerState(joined, playerId, name, this.minigames));
+    socket.emit(
+      "session:state",
+      playerState(
+        joined,
+        playerId,
+        name,
+        this.minigames,
+        this.results.get(playerRoom(code, playerId)) ?? {},
+      ),
+    );
     this.gm.publish(code);
+  }
+
+  @SubscribeMessage("minigame:result")
+  checkCode(@ConnectedSocket() socket: PlayerSocket, @MessageBody() payload: unknown): CodeReply {
+    const seat = socket.data.seat;
+    const parsed = parseClientPayload("minigame:result", payload);
+    if (!seat || !parsed.success) return { rejected: true };
+    const { minigameId, encryptedGuess } = parsed.data;
+    const state = this.store.get(seat.code);
+    const game = this.minigames.get(minigameId);
+    if (
+      game?.type !== "code" ||
+      !state ||
+      !unlockedMinigames(state, seat.playerId).includes(minigameId)
+    ) {
+      return { rejected: true };
+    }
+
+    let guess: Buffer;
+    try {
+      guess = privateDecrypt(
+        { key: privateKey, oaepHash: "sha256" },
+        Buffer.from(encryptedGuess, "base64"),
+      );
+    } catch {
+      return { rejected: true };
+    }
+    const expected = createHash("sha256").update(game.code).digest();
+    if (guess.length !== expected.length) return { rejected: true };
+    const room = playerRoom(seat.code, seat.playerId);
+    const results = this.results.get(room) ?? {};
+    const previous = results[minigameId];
+    if (previous?.success) return previous;
+    const result = {
+      success: timingSafeEqual(guess, expected),
+      attempts: (previous?.attempts ?? 0) + 1,
+    };
+    this.results.set(room, { ...results, [minigameId]: result });
+    return result;
   }
 
   handleDisconnect(socket: PlayerSocket) {

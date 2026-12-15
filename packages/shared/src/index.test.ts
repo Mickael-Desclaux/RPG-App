@@ -2,13 +2,11 @@ import { describe, expect, it } from "vitest";
 import { type ClientEvent, parseClientPayload } from "./index.ts";
 
 const playerId = "3f2b8c1e-4a5d-4e6f-8a7b-9c0d1e2f3a4b";
+const encryptedGuess = btoa("\0".repeat(256));
 
 const valid: Record<ClientEvent, unknown[]> = {
   "player:join": [{ sessionCode: "AB12CD", playerId, name: "Ripley" }],
-  "minigame:result": [
-    { minigameId: "porte-soute", success: true, attempts: 3 },
-    { minigameId: "porte-soute", success: false, attempts: 1, payload: { code: "1234" } },
-  ],
+  "minigame:result": [{ minigameId: "porte-soute", encryptedGuess }],
   "gm:speak": [
     { target: "all", text: "Alerte coque." },
     { target: { playerIds: [playerId] }, lineId: "intro-1" },
@@ -28,10 +26,9 @@ const invalid: Record<ClientEvent, [string, unknown][]> = {
     ["champ inconnu", { sessionCode: "AB12CD", playerId, name: "Ripley", admin: true }],
   ],
   "minigame:result": [
-    ["zéro tentative", { minigameId: "quiz", success: true, attempts: 0 }],
-    ["tentatives non entières", { minigameId: "quiz", success: true, attempts: 1.5 }],
-    ["success en texte", { minigameId: "quiz", success: "oui", attempts: 1 }],
-    ["identifiant avec espace", { minigameId: "porte soute", success: true, attempts: 1 }],
+    ["résultat déclaré par le joueur", { minigameId: "porte", success: true, attempts: 1 }],
+    ["saisie en clair", { minigameId: "porte", encryptedGuess: "1234" }],
+    ["identifiant avec espace", { minigameId: "porte soute", encryptedGuess }],
   ],
   "gm:speak": [
     ["text et lineId à la fois", { target: "all", text: "Salut", lineId: "intro-1" }],

@@ -153,8 +153,13 @@ export class GmGateway implements OnGatewayInit<GmNamespace>, OnGatewayConnectio
       record(state, { kind: "minigame", at: new Date().toISOString(), target, minigameId, action }),
     );
     const players = this.players().to(targetRooms(state.code, target));
-    if (action === "unlock") players.emit("minigame:unlock", { minigameId, title: game.title });
-    else players.emit("minigame:lock", { minigameId });
+    if (action === "unlock") {
+      players.emit("minigame:unlock", {
+        minigameId,
+        title: game.title,
+        ...(game.type === "code" && { codePrompt: game.prompt }),
+      });
+    } else players.emit("minigame:lock", { minigameId });
     this.publish(state.code);
   }
 
