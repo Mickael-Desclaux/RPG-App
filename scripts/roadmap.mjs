@@ -17,7 +17,10 @@ const milestones = [
     "`ai:speak`, écran d'initialisation audio, bibliothèque de répliques côté MJ.",
   ],
   ["4. Notes", "Dexie, éditeur simple, hors ligne."],
-  ["5. Mini-jeux simples", "Codes et quiz, déverrouillage par la MJ, remontée des résultats."],
+  [
+    "5. Mini-jeux simples",
+    "Socle des mini-jeux sur mesure (interface, design et règles propres à chaque jeu), déverrouillage par la MJ, suivi des parties.",
+  ],
   ["6. Notifications push", "Abonnements, VAPID, envoi depuis la console MJ."],
   ["7. Intégration Godot", "Un mini-jeu exemple dans une iframe avec `postMessage`."],
   ["8. Polish SF", "Animations, sons, voix serveur (Piper)."],
@@ -329,38 +332,33 @@ const tickets = [
   {
     m: 5,
     deps: [20],
-    title: "Mini-jeu « code à saisir »",
-    goal: "Le joueur saisit un code pour déverrouiller une porte / un terminal / un fichier. Chaque tentative remonte via `minigame:result`.",
+    title: "Socle des mini-jeux sur mesure + Porte de la soute",
+    goal: "Chaque mini-jeu est sur mesure : son interface, son design et ses règles. Son issue n'est pas forcément réussite ou échec (terminal simulé, casino…). Le socle commun : un contrat par jeu dans `shared` (`input` envoyé par le joueur, `view` qu'il a le droit de voir), des règles et secrets côté serveur, un écran côté joueur, un état par joueur persisté et chaque action journalisée via `minigame:play`. Premier jeu : la Porte de la soute (code à saisir).",
     scope: [
-      "`apps/player` (composant code)",
-      "`apps/api` (vérification du code côté serveur, le code n'est pas envoyé au client)",
+      "`packages/shared` (registre des contrats de jeux, `minigame:play`)",
+      "`apps/api` (modules de jeux, état par joueur dans `data/`, journal)",
+      "`apps/player` (registre des écrans, écran du digicode)",
+      "`content/minigames/`, `docs/mini-jeux.md`",
     ],
-    result: "Bon code → déverrouillé ; mauvais code → échec et compteur de tentatives.",
+    result:
+      "Bon code → accès ouvert ; mauvais code → refus et compteur de tentatives, conservé après redémarrage. Chaque saisie apparaît au journal de la MJ.",
     checks: [PHONE, "Le code attendu n'apparaît pas dans le réseau ni dans le bundle joueur"],
   },
   {
     m: 5,
-    deps: [20],
-    title: "Mini-jeu quiz",
-    goal: "Quiz à questions / choix multiples défini dans les fichiers de contenu, résultat remonté via `minigame:result`.",
-    scope: ["`apps/player` (composant quiz)", "`apps/api` (correction côté serveur)"],
-    result: "Le joueur répond, voit son résultat, la MJ le reçoit.",
-    checks: [PHONE, "Les bonnes réponses ne sont pas envoyées au client avant la réponse"],
-  },
-  {
-    m: 5,
-    deps: [21, 22],
-    title: "Console MJ : panneau mini-jeux et résultats temps réel",
-    goal: "La MJ débloque / verrouille chaque mini-jeu par cible et voit en direct réussites, échecs et tentatives par joueur.",
+    deps: [21],
+    title: "Console MJ : panneau mini-jeux et parties en temps réel",
+    goal: "La MJ débloque / verrouille chaque mini-jeu par cible et suit en direct ce que fait chaque joueur. Les mini-jeux sont sur mesure et leur issue n'est pas forcément réussite ou échec : le panneau affiche, par joueur, le résumé que chaque jeu produit à chaque action (`summary`) et l'état courant de la partie.",
     scope: [
       "`apps/gm` (panneau mini-jeux)",
-      "`apps/api` (agrégation des résultats dans l'état de session)",
+      "`apps/api` (exposer à la MJ l'état des parties par joueur, déjà persisté depuis #21)",
     ],
-    result: "Pendant qu'un joueur tente un code, la MJ voit chaque tentative arriver.",
+    result:
+      "Pendant qu'un joueur joue (saisie d'un code, commande sur un terminal simulé, mise au casino…), la MJ voit chaque action arriver avec son résumé.",
     checks: [
       PHONE,
-      "Résultats conservés après redémarrage du serveur",
-      "Résultats inscrits au journal",
+      "Parties conservées après redémarrage du serveur",
+      "Actions inscrites au journal",
     ],
   },
 
@@ -379,7 +377,7 @@ const tickets = [
   },
   {
     m: 6,
-    deps: [7, 24],
+    deps: [7, 23],
     title: "Abonnement côté joueur + aide à l'installation iOS",
     goal: "Demande de permission après un geste utilisateur, abonnement Push API dans le service worker, affichage des notifications reçues. Écran d'aide à l'installation pour iOS (16.4+, PWA installée obligatoire).",
     scope: ["`apps/player` (service worker push, écran permission, écran aide iOS)"],
@@ -392,7 +390,7 @@ const tickets = [
   },
   {
     m: 6,
-    deps: [13, 25],
+    deps: [13, 24],
     title: "Envoi push depuis la console MJ",
     goal: "`gm:notify` part en Socket.IO aux joueurs connectés et en Web Push aux joueurs en arrière-plan ou app fermée. Abonnements expirés nettoyés.",
     scope: [
@@ -411,20 +409,21 @@ const tickets = [
   // 7. Intégration Godot
   {
     m: 7,
-    deps: [20],
+    deps: [21],
     title: "Hôte iframe + protocole `postMessage` typé",
-    goal: "Type de mini-jeu `iframe` : le joueur ouvre un mini-jeu embarqué, échange avec lui via un protocole `postMessage` typé dans `shared` (démarrage, résultat), avec vérification de l'origine.",
+    goal: "Permettre à un mini-jeu sur mesure d'avoir pour interface une page embarquée (iframe), par exemple un export Godot. L'hôte côté joueur relaie le contrat des mini-jeux de #21 via un protocole `postMessage` typé dans `shared` : la page reçoit la `view`, envoie ses `input`, et la logique comme les secrets restent côté serveur. Vérification de l'origine.",
     scope: [
       "`packages/shared` (messages iframe)",
       "`apps/player` (composant hôte)",
       "Une page HTML factice pour tester le protocole",
     ],
-    result: "La page factice renvoie un résultat qui remonte jusqu'à la console MJ.",
-    checks: ["Un message d'une origine inattendue est ignoré", "Résultat visible côté MJ"],
+    result:
+      "La page factice envoie une action qui remonte jusqu'au journal de la console MJ, et affiche la `view` renvoyée.",
+    checks: ["Un message d'une origine inattendue est ignoré", "Action visible côté MJ"],
   },
   {
     m: 7,
-    deps: [27],
+    deps: [26],
     title: "Mini-jeu Godot exemple (export web léger)",
     goal: "Un petit mini-jeu Godot exporté pour le web, servi par l'API, intégré via l'hôte iframe. Export sans threads pour éviter les en-têtes COOP/COEP, poids surveillé.",
     scope: [
