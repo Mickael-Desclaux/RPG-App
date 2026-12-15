@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { AiPanel } from "./AiPanel";
 import { Alerts } from "./Alerts";
 import { speak, unlockAudio, useAudioState } from "./audio";
+import { CodeGame } from "./CodeGame";
 import { Notes } from "./Notes";
 import { type Link, type Seat, usePlayerSession } from "./usePlayerSession";
 
@@ -15,7 +16,8 @@ const linkBanners: Record<Exclude<Link, "connected">, string> = {
 };
 
 export function App() {
-  const { phase, link, alerts, transmissions, join, leave, dismiss } = usePlayerSession();
+  const { phase, link, alerts, transmissions, join, leave, dismiss, submitCode } =
+    usePlayerSession();
   const audio = useAudioState();
   const [tab, setTab] = useState<Tab>("terminal");
   const welcomed = useRef(false);
@@ -64,9 +66,25 @@ export function App() {
               <h2 id="minigames-title">Mini-jeux débloqués</h2>
               {phase.state.unlockedMinigames.length > 0 ? (
                 <ul>
-                  {phase.state.unlockedMinigames.map((id) => (
-                    <li key={id}>{phase.state.minigameTitles[id] ?? id}</li>
-                  ))}
+                  {phase.state.unlockedMinigames.map((id) => {
+                    const title = phase.state.minigameTitles[id] ?? id;
+                    const prompt = phase.state.codePrompts[id];
+                    return (
+                      <li key={id}>
+                        {typeof prompt === "string" ? (
+                          <CodeGame
+                            title={title}
+                            prompt={prompt}
+                            result={phase.state.codeResults[id]}
+                            connected={link === "connected"}
+                            submit={(guess) => submitCode(id, guess)}
+                          />
+                        ) : (
+                          title
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 <p>Aucun mini-jeu débloqué.</p>

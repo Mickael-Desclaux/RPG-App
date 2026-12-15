@@ -422,3 +422,16 @@ textarea:focus-visible {
 .note-editor__delete {
   background: var(--color-alert);
 }
+
+#panel-terminal li form {
+  margin-block: 0.5rem 1rem;
+}
+
+#panel-terminal li input {
+  width: 100%;
+  min-width: 0;
+}
+
+#panel-terminal li button:disabled {
+  opacity: 0.55;
+}

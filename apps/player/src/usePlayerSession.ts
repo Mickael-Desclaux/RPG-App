@@ -62,6 +62,20 @@ function storedSeat(): Seat | null {
   }
 }
 
+async function encryptGuess(guess: string, publicKey: string): Promise<string> {
+  const algorithm = { name: "RSA-OAEP", hash: "SHA-256" };
+  const key = await crypto.subtle.importKey(
+    "spki",
+    Uint8Array.from(atob(publicKey), (byte) => byte.charCodeAt(0)),
+    algorithm,
+    false,
+    ["encrypt"],
+  );
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(guess));
+  const encrypted = await crypto.subtle.encrypt(algorithm, key, digest);
+  return btoa(String.fromCharCode(...new Uint8Array(encrypted)));
+}
+
 export function usePlayerSession() {
   const [phase, setPhase] = useState<Phase>(() => {
     const seat = storedSeat();
@@ -95,11 +109,14 @@ export function usePlayerSession() {
       setPhase({ kind: "joined", state });
       setTransmissions((current) => onReturn(current, state.recentLines));
     });
-    const updateMinigame = (id: MinigameId, title?: string) => {
+    const updateMinigame = (id: MinigameId, title?: string, codePrompt?: string) => {
       setPhase((current) => {
         if (current.kind !== "joined") return current;
         const { state } = current;
         const games = new Set(state.unlockedMinigames);
+        const codePrompts = { ...state.codePrompts };
+        if (codePrompt !== undefined) codePrompts[id] = codePrompt;
+        else delete codePrompts[id];
         const minigameTitles = { ...state.minigameTitles };
         if (title === undefined) {
           games.delete(id);
@@ -110,11 +127,13 @@ export function usePlayerSession() {
         }
         return {
           kind: "joined",
-          state: { ...state, unlockedMinigames: [...games], minigameTitles },
+          state: { ...state, unlockedMinigames: [...games], minigameTitles, codePrompts },
         };
       });
     };
-    socket.on("minigame:unlock", ({ minigameId, title }) => updateMinigame(minigameId, title));
+    socket.on("minigame:unlock", ({ minigameId, title, codePrompt }) =>
+      updateMinigame(minigameId, title, codePrompt),
+    );
     socket.on("minigame:lock", ({ minigameId }) => updateMinigame(minigameId));
     socket.on("notify", (notify) => {
       setAlerts((current) => [...current, notify]);
@@ -174,7 +193,33 @@ export function usePlayerSession() {
     socketRef.current?.disconnect().connect();
   }, []);
 
+  async function submitCode(id: MinigameId, guess: string) {
+    const socket = socketRef.current;
+    const connection = socket?.id;
+    if (phase.kind !== "joined" || !socket?.connected || !connection) throw new Error();
+    const { codePublicKey, sessionCode } = phase.state;
+    const encryptedGuess = await encryptGuess(guess, codePublicKey);
+    if (socket.id !== connection) throw new Error();
+    const result = await socket
+      .timeout(5000)
+      .emitWithAck("minigame:result", { minigameId: id, encryptedGuess });
+    if ("rejected" in result) throw new Error();
+    setPhase((current) => {
+      if (
+        current.kind !== "joined" ||
+        current.state.sessionCode !== sessionCode ||
+        socket.id !== connection
+      )
+        return current;
+      const { state } = current;
+      return {
+        kind: "joined",
+        state: { ...state, codeResults: { ...state.codeResults, [id]: result } },
+      };
+    });
+  }
+
   const link: Link = socketUp ? "connected" : networkUp ? "server-unreachable" : "no-network";
 
-  return { phase, link, alerts, transmissions, join, leave, dismiss };
+  return { phase, link, alerts, transmissions, join, leave, dismiss, submitCode };
 }
