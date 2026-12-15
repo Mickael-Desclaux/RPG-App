@@ -28,6 +28,7 @@ import {
 import type { DefaultEventsMap, Namespace, Socket } from "socket.io";
 import { CONFIG, type Config } from "./config";
 import { LINES } from "./lines";
+import { MINIGAMES, type MinigameRegistry } from "./minigames";
 import type { PlayerNamespace } from "./player.gateway";
 import { Presence } from "./presence";
 import { targetRooms } from "./rooms";
@@ -59,6 +60,7 @@ export class GmGateway implements OnGatewayInit<GmNamespace>, OnGatewayConnectio
     private readonly store: SessionStore,
     private readonly presence: Presence,
     @Inject(LINES) private readonly library: LinesLibrary,
+    @Inject(MINIGAMES) private readonly minigames: MinigameRegistry,
   ) {
     this.lineTexts = new Map(
       library.scenarios.flatMap(({ scenes }) =>
@@ -135,6 +137,24 @@ export class GmGateway implements OnGatewayInit<GmNamespace>, OnGatewayConnectio
     const entry: SpeakEntry = { kind: "speak", id, at, target, ...source, text };
     this.store.save(record(state, entry));
     this.players().to(targetRooms(state.code, target)).emit("ai:speak", { id, text });
+    this.publish(state.code);
+  }
+
+  @SubscribeMessage("gm:minigame")
+  minigame(@ConnectedSocket() socket: GmSocket, @MessageBody() payload: unknown) {
+    const parsed = parseClientPayload("gm:minigame", payload);
+    if (!parsed.success) return;
+    const { target: requested, minigameId, action } = parsed.data;
+    const game = this.minigames.get(minigameId);
+    const scope = this.scope(socket, requested);
+    if (!game || !scope) return;
+    const { state, target } = scope;
+    this.store.save(
+      record(state, { kind: "minigame", at: new Date().toISOString(), target, minigameId, action }),
+    );
+    const players = this.players().to(targetRooms(state.code, target));
+    if (action === "unlock") players.emit("minigame:unlock", { minigameId, title: game.title });
+    else players.emit("minigame:lock", { minigameId });
     this.publish(state.code);
   }
 

@@ -1,6 +1,7 @@
 import type {
   AiSpeak,
   JoinRejected,
+  MinigameId,
   Notify,
   PlayerSessionState,
   PlayerToServerEvents,
@@ -94,6 +95,27 @@ export function usePlayerSession() {
       setPhase({ kind: "joined", state });
       setTransmissions((current) => onReturn(current, state.recentLines));
     });
+    const updateMinigame = (id: MinigameId, title?: string) => {
+      setPhase((current) => {
+        if (current.kind !== "joined") return current;
+        const { state } = current;
+        const games = new Set(state.unlockedMinigames);
+        const minigameTitles = { ...state.minigameTitles };
+        if (title === undefined) {
+          games.delete(id);
+          delete minigameTitles[id];
+        } else {
+          games.add(id);
+          minigameTitles[id] = title;
+        }
+        return {
+          kind: "joined",
+          state: { ...state, unlockedMinigames: [...games], minigameTitles },
+        };
+      });
+    };
+    socket.on("minigame:unlock", ({ minigameId, title }) => updateMinigame(minigameId, title));
+    socket.on("minigame:lock", ({ minigameId }) => updateMinigame(minigameId));
     socket.on("notify", (notify) => {
       setAlerts((current) => [...current, notify]);
       signal(notify.level);

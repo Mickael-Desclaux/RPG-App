@@ -44,7 +44,19 @@ async function start(dataDir = mkdtempSync(join(tmpdir(), "rpg-sessions-"))) {
   const lines = join(dataDir, "lines");
   mkdirSync(lines, { recursive: true });
   writeFileSync(join(lines, "mission.md"), `# Mission\n## Arrivée\n### accueil\n${welcome}\n`);
-  const app = await createApp({ port: 0, gmPassword: password, dataDir }, fronts, lines);
+  const games = join(dataDir, "minigames");
+  mkdirSync(games, { recursive: true });
+  writeFileSync(
+    join(games, "porte.json"),
+    JSON.stringify({
+      id: "porte-soute",
+      type: "code",
+      title: "Porte de la soute",
+      prompt: "Code ?",
+      code: "0123",
+    }),
+  );
+  const app = await createApp({ port: 0, gmPassword: password, dataDir }, fronts, lines, games);
   apps.push(app);
   await app.listen(0);
   const url = (await app.getUrl()).replace("[::1]", "localhost");
@@ -190,6 +202,7 @@ describe("sessions et présence", () => {
       sessionCode: code,
       player: { id: ripley, name: "Ripley" },
       unlockedMinigames: [],
+      minigameTitles: {},
       recentLines: [],
     });
   });
@@ -243,7 +256,7 @@ describe("sessions et présence", () => {
   });
 });
 
-describe("notifications et répliques MJ → joueurs", () => {
+describe("actions MJ → joueurs", () => {
   async function table() {
     const started = await start();
     const mj = await gm(started.url);
@@ -273,6 +286,48 @@ describe("notifications et répliques MJ → joueurs", () => {
 
   const message = (title: string, target: "all" | { playerIds: string[] } = "all") =>
     ({ target, title, body: `Corps de ${title}`, level: "warning" }) as const;
+
+  it("applique les verrous par joueur et retrouve leur état à la reconnexion", async () => {
+    const { mj, url, code, ripley: r, hicks: h } = await table();
+    const target = { playerIds: [ripley] };
+    const game = { minigameId: "porte-soute", target };
+    const hicksEvents: string[] = [];
+    h.tab.on("minigame:unlock", ({ minigameId }) => hicksEvents.push(minigameId));
+
+    const opened = new Promise((done) => r.tab.once("minigame:unlock", done));
+    mj.emit("gm:minigame", { ...game, minigameId: "inconnu", action: "unlock" });
+    mj.emit("gm:minigame", { ...game, action: "unlock" });
+    expect(await opened).toEqual({ minigameId: game.minigameId, title: "Porte de la soute" });
+
+    const joined = (tab: PlayerClient, playerId: string, name: string) => {
+      const state = new Promise<PlayerSessionState>((done) => tab.once("session:state", done));
+      tab.emit("player:join", { sessionCode: code, playerId, name });
+      return state;
+    };
+    expect((await joined(h.tab, hicks, "Hicks")).unlockedMinigames).toEqual([]);
+    expect(hicksEvents).toEqual([]);
+    r.tab.disconnect();
+    const back = await player(url);
+    expect(await joined(back, ripley, "Ripley")).toMatchObject({
+      unlockedMinigames: ["porte-soute"],
+      minigameTitles: { "porte-soute": "Porte de la soute" },
+    });
+
+    const locked = new Promise((done) => back.once("minigame:lock", done));
+    const logged = journaled(mj, 2);
+    mj.emit("gm:minigame", { ...game, action: "lock" });
+    expect(await locked).toEqual({ minigameId: game.minigameId });
+    expect((await logged).journal).toEqual(
+      ["unlock", "lock"].map((action) => ({
+        kind: "minigame",
+        at: expect.any(String),
+        ...game,
+        action,
+      })),
+    );
+    back.disconnect();
+    expect((await joined(await player(url), ripley, "Ripley")).unlockedMinigames).toEqual([]);
+  });
 
   it("n'envoie qu'au joueur ciblé, puis à tous", async () => {
     const { mj, ripley: r, hicks: h } = await table();

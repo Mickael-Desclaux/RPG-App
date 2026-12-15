@@ -60,6 +60,18 @@ export function App() {
             <button type="button" onClick={leave}>
               Changer de session
             </button>
+            <section aria-live="polite" aria-labelledby="minigames-title">
+              <h2 id="minigames-title">Mini-jeux débloqués</h2>
+              {phase.state.unlockedMinigames.length > 0 ? (
+                <ul>
+                  {phase.state.unlockedMinigames.map((id) => (
+                    <li key={id}>{phase.state.minigameTitles[id] ?? id}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Aucun mini-jeu débloqué.</p>
+              )}
+            </section>
             <AiPanel transmissions={transmissions} />
           </>
         )}

@@ -14,6 +14,7 @@ export const fronts: Fronts = {
 };
 
 export const linesDir = resolve(repoRoot, "content/lines");
+export const minigamesDir = resolve(repoRoot, "content/minigames");
 
 export type Config = {
   readonly port: number;

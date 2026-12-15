@@ -1,3 +1,4 @@
+import { Inject } from "@nestjs/common";
 import {
   ConnectedSocket,
   MessageBody,
@@ -14,6 +15,7 @@ import {
 } from "@rpg/shared";
 import type { DefaultEventsMap, Namespace, Socket } from "socket.io";
 import { GmGateway } from "./gm.gateway";
+import { MINIGAMES, type MinigameRegistry } from "./minigames";
 import { Presence } from "./presence";
 import { playerRoom } from "./rooms";
 import { joinPlayer, recentLines, type SessionState, unlockedMinigames } from "./session";
@@ -30,11 +32,18 @@ type PlayerSocket = Socket<
 
 const RECENT_LINES = 10;
 
-function playerState(state: SessionState, playerId: PlayerId, name: string) {
+function playerState(
+  state: SessionState,
+  playerId: PlayerId,
+  name: string,
+  registry: MinigameRegistry,
+) {
+  const ids = unlockedMinigames(state, playerId);
   return {
     sessionCode: state.code,
     player: { id: playerId, name },
-    unlockedMinigames: unlockedMinigames(state, playerId),
+    unlockedMinigames: ids,
+    minigameTitles: Object.fromEntries(ids.map((id) => [id, registry.get(id)?.title ?? id])),
     recentLines: recentLines(state, playerId, RECENT_LINES).map(({ id, text }) => ({ id, text })),
   };
 }
@@ -45,6 +54,7 @@ export class PlayerGateway implements OnGatewayDisconnect<PlayerSocket> {
     private readonly store: SessionStore,
     private readonly presence: Presence,
     private readonly gm: GmGateway,
+    @Inject(MINIGAMES) private readonly minigames: MinigameRegistry,
   ) {}
 
   @SubscribeMessage("player:join")
@@ -61,7 +71,7 @@ export class PlayerGateway implements OnGatewayDisconnect<PlayerSocket> {
     socket.data.seat = { code, playerId };
     socket.join([code, playerRoom(code, playerId)]);
     this.presence.connect(code, playerId, socket.id);
-    socket.emit("session:state", playerState(joined, playerId, name));
+    socket.emit("session:state", playerState(joined, playerId, name, this.minigames));
     this.gm.publish(code);
   }
 
