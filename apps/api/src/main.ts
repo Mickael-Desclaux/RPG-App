@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { createApp } from "./app.module";
 import { type Config, ConfigError, fronts, loadConfig, repoRoot } from "./config";
 import { LinesFileError } from "./lines";
+import { MinigamesFileError } from "./minigames";
 import { SessionFileError } from "./session-store";
 
 function readConfig(): Config {
@@ -25,7 +26,14 @@ async function bootstrap() {
     const app = await createApp(config, fronts);
     await app.listen(config.port);
   } catch (error) {
-    if (!(error instanceof SessionFileError || error instanceof LinesFileError)) throw error;
+    if (
+      !(
+        error instanceof SessionFileError ||
+        error instanceof LinesFileError ||
+        error instanceof MinigamesFileError
+      )
+    )
+      throw error;
     console.error(error.message);
     process.exit(1);
   }

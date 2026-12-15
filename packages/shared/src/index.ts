@@ -16,6 +16,25 @@ export const ContentId = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 export const MinigameId = ContentId.brand<"MinigameId">();
 export type MinigameId = z.infer<typeof MinigameId>;
 
+const contentText = z.string().trim().min(1);
+const minigame = { id: MinigameId, title: contentText };
+const question = z
+  .strictObject({
+    prompt: contentText,
+    choices: z.array(contentText).min(2),
+    correctIndex: z.int().nonnegative(),
+  })
+  .refine((value) => value.correctIndex < value.choices.length, {
+    path: ["correctIndex"],
+    message: "La réponse doit désigner un choix de la question.",
+  });
+
+export const Minigame = z.discriminatedUnion("type", [
+  z.strictObject({ ...minigame, type: z.literal("code"), prompt: contentText, code: contentText }),
+  z.strictObject({ ...minigame, type: z.literal("quiz"), questions: z.array(question).min(1) }),
+]);
+export type Minigame = z.infer<typeof Minigame>;
+
 export const LineId = ContentId.brand<"LineId">();
 export type LineId = z.infer<typeof LineId>;
 
@@ -99,7 +118,7 @@ export type JournalEntry = z.infer<typeof JournalEntry>;
 export type ServerToClientEvents = {
   "ai:speak": (payload: AiSpeak) => void;
   notify: (payload: Notify) => void;
-  "minigame:unlock": (payload: MinigameToggle) => void;
+  "minigame:unlock": (payload: MinigameToggle & { title: string }) => void;
   "minigame:lock": (payload: MinigameToggle) => void;
   "join:rejected": (payload: JoinRejected) => void;
   "session:state": (payload: PlayerSessionState) => void;
@@ -109,6 +128,7 @@ export type PlayerSessionState = {
   sessionCode: SessionCode;
   player: { id: PlayerId; name: string };
   unlockedMinigames: MinigameId[];
+  minigameTitles: Partial<Record<MinigameId, string>>;
   recentLines: AiSpeak[];
 };
 
